@@ -1,0 +1,332 @@
+{
+  "name": "Alpine",
+  "revision": "004",
+  "axes": "+X right, +Y forward, +Z up, metre",
+  "parts": [
+    {
+      "name": "Pelvis",
+      "origin_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent": null,
+      "axis": "ground pivot, Y carve",
+      "triangles": 1624,
+      "materials": [
+        "A_343743"
+      ]
+    },
+    {
+      "name": "Body",
+      "origin_m": [
+        0.0,
+        -0.132,
+        0.874
+      ],
+      "parent": "Pelvis",
+      "axis": "spine X tuck, Y counter-lean",
+      "triangles": 5200,
+      "materials": [
+        "A_1B222D",
+        "A_A62C17",
+        "A_AEAFAF",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "Helmet",
+      "origin_m": [
+        0.0,
+        0.107,
+        1.437
+      ],
+      "parent": "Body",
+      "axis": "neck X/Y/Z",
+      "triangles": 4144,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_292F3A",
+        "A_325775",
+        "A_454C58",
+        "A_81443A",
+        "A_B6CEE0",
+        "A_E69837"
+      ]
+    },
+    {
+      "name": "Thigh_L",
+      "origin_m": [
+        -0.101,
+        -0.126,
+        0.853
+      ],
+      "parent": "Pelvis",
+      "axis": "hip flexion X, edge angulation Y",
+      "triangles": 1248,
+      "materials": [
+        "A_1B222D",
+        "A_343743"
+      ]
+    },
+    {
+      "name": "Shin_L",
+      "origin_m": [
+        -0.168,
+        0.151,
+        0.554
+      ],
+      "parent": "Thigh_L",
+      "axis": "knee X",
+      "triangles": 1248,
+      "materials": [
+        "A_1B222D",
+        "A_343743"
+      ]
+    },
+    {
+      "name": "Ski_L",
+      "origin_m": [
+        -0.166,
+        -0.024,
+        0.166
+      ],
+      "parent": "Shin_L",
+      "axis": "ankle Y edging, Z steering",
+      "triangles": 2584,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_454C58",
+        "A_A62C17",
+        "A_AEAFAF",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "UpperArm_L",
+      "origin_m": [
+        -0.2,
+        0.067,
+        1.327
+      ],
+      "parent": "Body",
+      "axis": "shoulder X/Y/Z",
+      "triangles": 964,
+      "materials": [
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "ForeArm_L",
+      "origin_m": [
+        -0.386,
+        -0.02,
+        1.128
+      ],
+      "parent": "UpperArm_L",
+      "axis": "elbow X",
+      "triangles": 2088,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_292F3A",
+        "A_A62C17",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Pole_L",
+      "origin_m": [
+        -0.51028,
+        0.135293,
+        0.871581
+      ],
+      "parent": "ForeArm_L",
+      "axis": "grip X/Z",
+      "triangles": 680,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "Thigh_R",
+      "origin_m": [
+        0.101,
+        -0.126,
+        0.853
+      ],
+      "parent": "Pelvis",
+      "axis": "hip flexion X, edge angulation Y",
+      "triangles": 1248,
+      "materials": [
+        "A_1B222D",
+        "A_343743"
+      ]
+    },
+    {
+      "name": "Shin_R",
+      "origin_m": [
+        0.168,
+        0.151,
+        0.554
+      ],
+      "parent": "Thigh_R",
+      "axis": "knee X",
+      "triangles": 1248,
+      "materials": [
+        "A_1B222D",
+        "A_343743"
+      ]
+    },
+    {
+      "name": "Ski_R",
+      "origin_m": [
+        0.166,
+        -0.024,
+        0.166
+      ],
+      "parent": "Shin_R",
+      "axis": "ankle Y edging, Z steering",
+      "triangles": 2584,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_454C58",
+        "A_A62C17",
+        "A_AEAFAF",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "UpperArm_R",
+      "origin_m": [
+        0.2,
+        0.067,
+        1.327
+      ],
+      "parent": "Body",
+      "axis": "shoulder X/Y/Z",
+      "triangles": 964,
+      "materials": [
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "ForeArm_R",
+      "origin_m": [
+        0.386,
+        -0.02,
+        1.128
+      ],
+      "parent": "UpperArm_R",
+      "axis": "elbow X",
+      "triangles": 2088,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_292F3A",
+        "A_A62C17",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Pole_R",
+      "origin_m": [
+        0.51028,
+        0.135293,
+        0.871581
+      ],
+      "parent": "ForeArm_R",
+      "axis": "grip X/Z",
+      "triangles": 680,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    }
+  ],
+  "triangles": 28592,
+  "slots": 57,
+  "materials": {
+    "A_343743": [
+      0.69,
+      0
+    ],
+    "A_1B222D": [
+      0.69,
+      0
+    ],
+    "A_A62C17": [
+      0.61,
+      0.02
+    ],
+    "A_AEAFAF": [
+      0.23,
+      0.63
+    ],
+    "A_E84616": [
+      0.61,
+      0.02
+    ],
+    "A_F6EAD7": [
+      0.61,
+      0.02
+    ],
+    "A_10141B": [
+      0.69,
+      0
+    ],
+    "A_292F3A": [
+      0.34,
+      0.16
+    ],
+    "A_325775": [
+      0.12,
+      0.36
+    ],
+    "A_454C58": [
+      0.34,
+      0.16
+    ],
+    "A_81443A": [
+      0.12,
+      0.36
+    ],
+    "A_B6CEE0": [
+      0.12,
+      0.36
+    ],
+    "A_E69837": [
+      0.12,
+      0.36
+    ]
+  },
+  "notes": {
+    "origin": "Midpoint between the bases. Axis definitions use Blender coordinates.",
+    "idle": "Crouched relaxed skier. Helmet and upper body tilt independently.",
+    "preview": "The turn is a render-only articulated pose. FBX binds at neutral."
+  },
+  "bounds_m": [
+    [
+      -0.744506,
+      -0.804,
+      0.001
+    ],
+    [
+      0.744506,
+      1.006,
+      1.700329
+    ]
+  ]
+}

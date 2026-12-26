@@ -1,0 +1,9 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}/../.."
+[[ "$1" =~ '^[a-z0-9-]+$' ]]||exit 2
+d="$PWD/Evidence/Riding/$1"
+mkdir -p .work/Riding Evidence/Riding
+mkdir "$d"
+shasum -a 256 Assets/Altitude/World/{WestSlope,CourseLine}.cs Assets/Altitude/Motion/Bike*.cs Tests/Riding/* > "$d/hashes"
+Tools/dotnet.sh run --project Tests/Riding/Trail.csproj -c Release -- "$d" | tee "$d/results"

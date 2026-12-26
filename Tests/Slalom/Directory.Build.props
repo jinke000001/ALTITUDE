@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../.work/Slalom/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../.work/Slalom/bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../.work/Slalom</RestoreSources>
+  </PropertyGroup>
+</Project>

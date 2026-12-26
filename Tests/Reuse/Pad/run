@@ -1,0 +1,17 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}/../../.."
+base="$PWD/.work/Reuse/Pad"
+mkdir -p "$base"
+python3 -B Tests/Reuse/Pad/source.py
+export DOTNET_CLI_HOME="$base/sdk-home" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false DOTNET_NOLOGO=1 NUGET_PACKAGES="$base/nuget"
+export WAND_DOTNET="$(command -v dotnet || true)"
+if [[ -z "$WAND_DOTNET" ]];then
+    export DOTNET_ROOT='/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/ThirdParty/DotNet/10.0/mac-arm64'
+    WAND_DOTNET="$DOTNET_ROOT/dotnet"
+fi
+export WAND_DLL="$base/bin/Release/net10.0/Wand.dll"
+"$WAND_DOTNET" --version
+node --version
+"$WAND_DOTNET" build Tests/Reuse/Pad/Wand.csproj -m:2 -c Release -p:BaseIntermediateOutputPath="$base/obj/" -p:BaseOutputPath="$base/bin/"
+node Tests/Reuse/Pad/Wand.mjs

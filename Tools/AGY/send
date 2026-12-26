@@ -1,0 +1,113 @@
+#!/usr/bin/python3
+"""One local, isolated, subscription-only Antigravity job. A result is always a candidate."""
+import sys,re,json,os,shutil,subprocess,hashlib,importlib.util
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+os.chdir(ROOT)
+sys.dont_write_bytecode=True
+skill=Path.home()/'.codex/skills/gemini-collaboration/scripts/agy-delegate.py'
+loader=importlib.util.spec_from_file_location('delegate',skill)
+agent=importlib.util.module_from_spec(loader)
+loader.loader.exec_module(agent)
+job=sys.argv[1]
+if not re.fullmatch('[a-z0-9-]+',job):sys.exit('Invalid label')
+work=ROOT/'.work/AGY'/job
+base=ROOT/'.work/AGY-base'/job
+proof=ROOT/'Evidence/AGY'/job
+config=json.load(sys.stdin)
+if not isinstance(config,dict) or set(config)-{'write','read','new','task','samples','negative','kind'}:sys.exit('Expected a clean job specification')
+if config.get('kind','code') not in {'code','blender','study'} or not config.get('task','').strip():sys.exit('Invalid role')
+if not set(config.get('new',[]))<=set(config['write']) or set(config['write'])&set(config.get('read',[])):sys.exit('Conflicting ownership')
+config['model']=agent.DEFAULT_MODEL
+for p in (work,base,proof):p.mkdir(parents=True,exist_ok=False)
+def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def valid(name):
+    if not re.fullmatch('[a-zA-Z0-9._/-]+',name) or name.startswith('/') or '..' in name or name.startswith('.') or '/.' in name or str(Path(name))!=name:raise ValueError(name)
+    return name
+def grab(src,dst):
+    if not src.is_file() or src.resolve()!=src:raise ValueError(src)
+    dst.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(src,dst)
+rev=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+config['revision']=rev
+mode=config.get('kind','code')
+for name in config['write']+config.get('read',[]):
+    valid(name)
+    if not name.startswith(('Assets/Altitude/','Tests/','Tools/','docs/')):raise ValueError(name)
+    if name in config.get('new',[]):
+        if (ROOT/name).exists() or (ROOT/name).resolve()!=ROOT/name:raise ValueError(name)
+        (work/name).parent.mkdir(parents=True,exist_ok=True)
+    else:grab(ROOT/name,work/name)
+for name,path in config.get('samples',{}).items():
+    if Path(name).name!=name:raise ValueError(name)
+    src=(ROOT/path).resolve()
+    if not any(src.is_relative_to(tree) for tree in [ROOT/'Evidence',ROOT.parent/'ALTITUDE-Codex/references',ROOT/'.work/AGY']):raise ValueError(path)
+    grab(src,work/'samples'/valid(name))
+runner=Path(__file__).with_name('check').resolve()
+config['validator']=digest(runner)
+if mode=='code':
+    version=re.search('m_EditorVersion: ([^\\s]+)',(ROOT/'ProjectSettings/ProjectVersion.txt').read_text())[1]
+    config['sdk']=f'/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/Resources/Scripting/DotNetSdk'
+    source=max(ROOT.glob('Library/Bee/artifacts/*P.dag/Assembly-CSharp.rsp'),key=lambda p:p.stat().st_mtime)
+    lines=[]
+    for l in source.read_text().splitlines():
+        if l.startswith('-r:"'):
+            p=Path(l[4:-1])
+            if not p.is_absolute():p=ROOT/p
+            lines.append('-r:"'+str(p)+'"')
+        elif l.startswith(('-target:library','-define:','-langversion:','/unsafe','/deterministic','/nologo','/RuntimeMetadataVersion','/nowarn','/utf8output','/preferreduilang')):lines.append(l)
+    (base/'player.rsp').write_text('\n'.join(lines)+'\n')
+    for p in ROOT.glob('Assets/Altitude/**/*.cs'):grab(p,base/p.relative_to(ROOT))
+config['frozen']={str(p.relative_to(base)):digest(p) for p in base.rglob('*') if p.is_file()}
+config['inputs']={str(p.relative_to(work)):digest(p) for p in work.rglob('*') if p.is_file()}
+(proof/'spec.json').write_text(json.dumps(config,ensure_ascii=False,indent=2))
+if mode=='code':
+    run=subprocess.run([runner],cwd=work,capture_output=True,text=True)
+    (proof/'before.txt').write_text(run.stdout+run.stderr)
+    print('baseline',run.returncode,(run.stdout+run.stderr)[-540:],flush=True)
+    if run.returncode and not config.get('negative'):sys.exit(2)
+brief=('你负责 ALTITUDE 折云山一个完整候选模块，Unity 6000.7.1f1 URP 17.7，Apple Silicon。此工作区是隔离副本。'+
+ '只用本次提供的文件、本机内置文件工具，按需使用子代理并等它们返回。严禁访问其它目录、任何账号和凭据，禁止网络、付费、外发、系统设置、Git操作、Unity编辑器或 Player。不得删除文件。'+
+ '只在下列候选文件编辑与新增 '+', '.join(config['write'])+'。其余只读。不得修改 .checks。'+
+ '所有任务自检修错后再提交，返回确实改动的文件、测试方法、数据、未验项及风险。不要声称已在真机运行。\n')
+if mode=='code':brief+=f'自测请用 run_command 在此副本根目录仅执行这条命令，无参数、不用 shell 包装或 cd、其他命令均不可用\n{runner}\n它会用冻结的 Player 源码和 Unity 自带 Roslyn 编译你的 C#，只检查 Shader 括号。若命令受限保留报错并用读回法自查。\n'
+brief+=config['task']
+(proof/'brief.txt').write_text(brief)
+if mode=='blender':
+    run=agent.run_agent
+    os.chdir(work)
+    result=agent.summarize(run(brief,agent.DEFAULT_MODEL,[],1800,True),agent.DEFAULT_MODEL,[],True)
+else:
+    settings=dict(agent.ACCOUNT_SETTINGS)
+    if mode=='code':settings['permissions']={'allow':[f'command({runner})',f'read_file({runner})']}
+    assert settings['useG1Credits']==False and settings['allowNonWorkspaceAccess']==False and settings['modelProvider']==''
+    command=[str(agent.AGY),'--model',agent.DEFAULT_MODEL,'--mode','accept-edits','--sandbox','--disable-slash-commands','--settings',json.dumps(settings),'--input-format','stream-json','--output-format','stream-json','--print-timeout','1800s']
+    env={k:v for k,v in os.environ.items() if k not in {'GEMINI_API_KEY','GOOGLE_API_KEY','GOOGLE_GENAI_USE_VERTEXAI','AGY_ADC_AUTH'}}
+    payload=json.dumps({'event':'user','message':{'content':brief}})+'\n'
+    try:run=subprocess.run(command,input=payload,text=True,capture_output=True,cwd=work,env=env,timeout=1850)
+    except subprocess.TimeoutExpired:
+        (proof/'error.txt').write_text('AGY_TIMEOUT')
+        sys.exit('AGY_TIMEOUT')
+    trace=[]
+    for l in run.stdout.splitlines():
+        try:x=json.loads(l)
+        except ValueError:continue
+        st=x.get('step_update',{})
+        if st.get('state')=='DONE' and st.get('tool_name'):
+            inf=st.get('tool_info') or {}
+            check=None
+            command=(inf.get('parameters') or {}).get('CommandLine','')
+            if st['tool_name']=='run_command' and command.strip()==str(runner) and not inf.get('error'):
+                match=re.search(r'(?m)^AGY_CHECK ([a-f0-9]{64}) 0\s*$',str(inf.get('output','')))
+                if match:check=match[1]
+            trace.append(dict(tool=st['tool_name'],error=bool(inf.get('error')),check=check))
+    (proof/'tools.json').write_text(json.dumps(trace,ensure_ascii=False,indent=2))
+    try:result=agent.summarize(run,agent.DEFAULT_MODEL,[])
+    except Exception as exc:
+        (proof/'error.txt').write_text(str(exc)[:1000]);sys.exit(str(exc)[:500])
+result['status']='SUCCESS' # summarize checks status, exit, model and a nonempty reply
+result['outputs']={n:digest(work/n) for n in config['write'] if (work/n).is_file() and (work/n).resolve()==work/n}
+(proof/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
+print('returned',job,result['model'],'workers',len(result['subagents_started']),flush=True)
+print('See the local reply in',proof/'result.json')
+sys.exit(subprocess.call([Path(__file__).with_name('collect').resolve(),job]))

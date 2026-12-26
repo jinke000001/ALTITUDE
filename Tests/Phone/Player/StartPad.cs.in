@@ -1,0 +1,70 @@
+// In-process Unity Input System fixture. Only compiled into a fresh test copy.
+// Does not address a system keyboard, screen, NSWindow, camera or network.
+using System;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace AltitudeTests {
+    public sealed class StartPad : MonoBehaviour {
+        Keyboard virtualPad;
+        double born,doneAt;
+        int phase;
+        const string proof = @"PROOF_DIR";
+        const string data = @"TEST_DATA";
+        static bool Once(string name,string value) {
+            var a=Environment.GetCommandLineArgs();
+            int p=Array.IndexOf(a,name);
+            return p>0 && p+1<a.Length && a[p+1]==value && Array.LastIndexOf(a,name)==p;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Ready() {
+            if (!Application.isBatchMode || !Once("-altGuest","1") || !Once("-altRecord","1")
+                || !Once("-altPadQA","1") || !Once("-altTell","0") || !Once("-altOut",proof)
+                || !Once("-altPadRouteMask","31") || Environment.GetCommandLineArgs().Contains("-altRun")
+                || Path.GetFullPath(typeof(StartPad).Assembly.Location)!=data) {
+                Debug.LogError("ALT test fixture denied");
+                Application.Quit(70);
+                return;
+            }
+            var go=new GameObject("Offline input check");
+            DontDestroyOnLoad(go);
+            go.AddComponent<StartPad>().born=Time.realtimeSinceStartupAsDouble;
+            Debug.Log("ALT test initialized. Batch only. No presentation.");
+        }
+        void Update() {
+            double t=Time.realtimeSinceStartupAsDouble-born;
+            if (phase==0 && t>1.75) {
+                virtualPad=InputSystem.AddDevice<Keyboard>();
+                InputSystem.QueueStateEvent(virtualPad,new KeyboardState(Key.M));
+                phase=1;
+                Debug.Log("ALT virtual M down");
+            } else if (phase==1) {
+                InputSystem.QueueStateEvent(virtualPad,new KeyboardState());
+                phase=2;
+                Debug.Log("ALT virtual M up");
+            }
+            if (Time.frameCount%30==0 && phase==2) {
+                string log=Path.Combine(proof,"events.tsv");
+                using(var stream=new FileStream(log,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+                using(var reader=new StreamReader(stream)){
+                    string events=reader.ReadToEnd();
+                    int lab=events.LastIndexOf("\tphase\tmenu 5\n",StringComparison.Ordinal);
+                    if(lab>0 && events.LastIndexOf("\tcontroller\tconnected=True center=True", StringComparison.Ordinal)>lab
+                        && events.LastIndexOf("\tbegin\tsport=4",StringComparison.Ordinal)>0) {phase=3;doneAt=t;}
+                    if(t>10 && !events.Contains("\tcontroller\tconnected=True")) {
+                        Debug.LogError("ALT missing test peer"); Application.Quit(71);return;
+                    }
+                }
+            }
+            if(phase==3 && t-doneAt>1.1) {
+                Debug.Log("ALT synthetic path ended");
+                Application.Quit();return;
+            }
+            if(t>150) {Debug.LogError("ALT simulated path expired");Application.Quit(72);}
+        }
+    }
+}

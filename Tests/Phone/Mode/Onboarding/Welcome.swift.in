@@ -1,0 +1,24 @@
+        let cases:[(String,PadConnection,String?,Bool,[String])]=[
+            ("start",.idle,nil,true,["Mac","M","扫描体感连接码"]),
+            ("camera",.idle,"CAMERA_MESSAGE",true,["相机","T","系统相机"]),
+            ("wrong",.idle,"WEB_MESSAGE",true,["M","T","系统相机"]),
+            ("request",.connecting,nil,true,["本地网络","Wi-Fi"]),
+            ("refused",.unavailable,nil,true,["隐私与安全性","本地网络","T"]),
+            ("expired",.expired,nil,true,["M","新码"]),
+            ("resume",.reconnecting,nil,true,["回正","继续"]),
+            ("portrait",.online,nil,true,["45","60","竖排方向锁定"]),
+            ("touch",.online,nil,false,["触控","竖排方向锁定"])]
+        var failed=0
+        for (name,phase,text,isMotion,needed) in cases {
+            let view=Welcome(phase:phase,message:text,scan:{},resume:{},disconnect:{}MOTION_ARG)
+            let copy=view.title+" "+view.detail
+            let ok=needed.allSatisfy({copy.contains($0)}) && (isMotion || !copy.contains("45"))
+            print(ok ? "PASS":"FAIL","Welcome",name)
+            if !ok {failed+=1}
+            try render(view,size:CGSize(width:360,height:696),file:"Evidence/Phone/\(file)-portrait-\(name).png")
+            try render(view,size:CGSize(width:568,height:240),file:"Evidence/Phone/\(file)-compact-\(name).png")
+        }
+        print("Rendered",2*cases.count,"shared views on Mac.",failed,"guided copy checks failed. No iPhone.")
+        if failed>0 {exit(2)}
+    }
+}

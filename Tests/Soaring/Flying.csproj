@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../.work/Soaring</RestoreSources>
+    <UnityVersion Condition="'$(UnityVersion)' == ''">6000.7.1f1</UnityVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>/Applications/Unity/Hub/Editor/$(UnityVersion)/Unity.app/Contents/Resources/Scripting/Managed/UnityEngine/UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+    <Compile Include="../../Assets/Altitude/Motion/ValleyFlight.cs" />
+    <Compile Include="../../Assets/Altitude/Motion/AirTrack.cs" />
+    <Compile Include="../../Assets/Altitude/Motion/AirPilot.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,84 @@
+#!/usr/bin/python3
+"""Check an isolated result and export a review copy. Never change the game."""
+import datetime, difflib, hashlib, json, os, re, shutil, subprocess, sys
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+def ensure(ok,reason):
+    if not ok:raise ValueError(reason)
+def digest(data):return hashlib.sha256(data).hexdigest()
+def read(p):
+    ensure(p.resolve()==p and p.is_file() and p.stat().st_nlink==1,'unsafe file '+p.name)
+    return p.read_bytes()
+def hashes(tree,ignore=''):
+    contents={}
+    for p in tree.rglob('*'):
+        name=str(p.relative_to(tree))
+        ensure(not p.is_symlink() and p.resolve()==p,'redirected '+name)
+        if p.is_dir() or ignore and name.startswith(ignore+'/'):continue
+        contents[name]=digest(read(p))
+    return contents
+def check(job,root=ROOT):
+    ensure(re.fullmatch('[a-z0-9-]+',job),'invalid label')
+    work=root/'.work/AGY'/job
+    base=root/'.work/AGY-base'/job
+    proof=root/'Evidence/AGY'/job
+    for p in (work,base,proof):
+        ensure(p.resolve()==p,'unsafe path')
+    ensure(not (proof/'error.txt').exists(),'service failed, no candidate')
+    spec=json.loads(read(proof/'spec.json'))
+    result=json.loads(read(proof/'result.json'))
+    ensure(result.get('status')=='SUCCESS' and result.get('response','').strip(),'empty or failed')
+    ensure(result.get('model') and result['model']==spec['model'],'model mismatch')
+    names=set(spec['write'])
+    new=set(spec.get('new',[]))
+    inputs=spec['inputs']
+    for n in set(inputs)|names:
+        ensure(re.fullmatch('[A-Za-z0-9_./-]+',n) and not n.startswith(('.','/')) and '..' not in n and '/.' not in n and str(Path(n))==n,'invalid path')
+    ensure(new<=names and not new.intersection(inputs) and names-new<=set(inputs),'invalid ownership')
+    ensure(hashes(base)==spec['frozen'],'modified baseline')
+    current=hashes(work,'.checks')
+    ensure(set(current)==set(inputs)|new,'file added or missing outside specification')
+    for n,h in inputs.items():
+        ensure(n in names or current[n]==h,'read-only item changed '+n)
+        if not n.startswith('samples/'):
+            ensure(digest(read(root/n))==h,'project input changed '+n)
+    for n in new:
+        ensure(not (root/n).exists() and (root/n).resolve()==root/n,'new path collision')
+    signed={n:current[n] for n in names}
+    ensure(signed==result['outputs'],'result changed after return')
+    changed=sorted(n for n in names if signed[n]!=inputs.get(n))
+    ensure(changed or not names,'empty delivery')
+    mode=spec.get('kind','code')
+    log=''
+    if mode=='code':
+        runner=root/'Tools/AGY/check'
+        ensure(digest(read(runner))==spec['validator'],'compiler wrapper changed')
+        fingerprint=digest(json.dumps(signed,sort_keys=True).encode())
+        trace=json.loads(read(proof/'tools.json'))
+        ensure(any(t.get('tool')=='run_command' and not t.get('error') and t.get('check')==fingerprint for t in trace),'no self-check on returned bytes')
+        run=subprocess.run([runner],cwd=work,capture_output=True,text=True,timeout=90)
+        log=run.stdout+run.stderr
+        ensure(run.returncode==0 and log.strip().endswith('AGY_CHECK '+fingerprint+' 0'),'independent build failed')
+    elif mode=='blender':
+        ensure(result.get('blender_executed'),'missing Blender receipt')
+    else:ensure(mode=='study','unknown task type')
+    out=proof/('review-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S%f'))
+    out.mkdir()
+    diff=[]
+    for n in changed:
+        before=b'' if n in new else read(root/n)
+        candidate=read(work/n)
+        ensure(digest(candidate)==signed[n],'candidate changed during check')
+        f=out/'files'/n
+        f.parent.mkdir(parents=True,exist_ok=True)
+        f.write_bytes(candidate)
+        try:
+            a,b=(s.decode().splitlines(keepends=True) for s in (before,candidate))
+        except UnicodeDecodeError:continue
+        diff.extend(difflib.unified_diff(a,b,fromfile='/dev/null' if n in new else 'a/'+n,tofile='b/'+n))
+    (out/'changes.diff').write_text(''.join(diff))
+    (out/'review.json').write_text(json.dumps(dict(changed=changed,hashes=signed,compile=log,state='needs human or Codex review'),ensure_ascii=False,indent=2))
+    return out
+if __name__=='__main__':
+    try:print('review candidate only',check(sys.argv[1]))
+    except (IndexError,KeyError,ValueError,OSError,subprocess.TimeoutExpired) as e:sys.exit('NO DELIVERY: '+str(e))

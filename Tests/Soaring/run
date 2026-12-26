@@ -1,0 +1,10 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}/../.."
+[[ "$1" =~ '^[a-z0-9-]+$' ]] || exit 3
+out="$PWD/Evidence/Soaring/$1"
+grid=${2:-"$PWD/Evidence/0.1.18/firn-b/surface.bin"}
+mkdir -p Evidence/Soaring .work/Soaring
+mkdir "$out"
+shasum -a 256 Tests/Soaring/* Assets/Altitude/Motion/{AirTrack,AirPilot,ValleyFlight}.cs "$grid" > "$out/hashes"
+Tools/dotnet.sh run --project Tests/Soaring/Flying.csproj -c Release -- "$out" "$grid" 2>&1 | tee "$out/report"

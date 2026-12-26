@@ -1,0 +1,334 @@
+{
+  "name": "Swift",
+  "revision": "003",
+  "axes": "+X right, +Y forward, +Z up, metre",
+  "parts": [
+    {
+      "name": "Pelvis",
+      "origin_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent": null,
+      "axis": "hip Y bank, X dive",
+      "triangles": 480,
+      "materials": [
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Body",
+      "origin_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent": "Pelvis",
+      "axis": "spine X",
+      "triangles": 3032,
+      "materials": [
+        "A_1B222D",
+        "A_A62C17",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "Pack",
+      "origin_m": [
+        0.0,
+        0.387,
+        0.225
+      ],
+      "parent": "Body",
+      "axis": "packed chute. Attach risers above this point.",
+      "triangles": 2676,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_242C3A",
+        "A_454C58",
+        "A_AEAFAF",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "Helmet",
+      "origin_m": [
+        0.0,
+        0.554,
+        0.118
+      ],
+      "parent": "Body",
+      "axis": "neck X pitch, Z scan",
+      "triangles": 4596,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_292F3A",
+        "A_325775",
+        "A_454C58",
+        "A_B6CEE0"
+      ]
+    },
+    {
+      "name": "Thigh_L",
+      "origin_m": [
+        -0.093,
+        0.0,
+        0.0
+      ],
+      "parent": "Pelvis",
+      "axis": "hip X/Z",
+      "triangles": 1404,
+      "materials": [
+        "A_A62C17",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Shin_L",
+      "origin_m": [
+        -0.234,
+        -0.427,
+        -0.014
+      ],
+      "parent": "Thigh_L",
+      "axis": "knee X. Includes boot.",
+      "triangles": 3452,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_36383B",
+        "A_454C58",
+        "A_A62C17",
+        "A_DEA747",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "UpperArm_L",
+      "origin_m": [
+        -0.19,
+        0.449,
+        0.078
+      ],
+      "parent": "Body",
+      "axis": "shoulder Y/Z",
+      "triangles": 996,
+      "materials": [
+        "A_10141B",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "ForeArm_L",
+      "origin_m": [
+        -0.474,
+        0.358,
+        0.085
+      ],
+      "parent": "UpperArm_L",
+      "axis": "elbow Z",
+      "triangles": 1900,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_292F3A",
+        "A_A62C17",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Thigh_R",
+      "origin_m": [
+        0.093,
+        0.0,
+        0.0
+      ],
+      "parent": "Pelvis",
+      "axis": "hip X/Z",
+      "triangles": 1404,
+      "materials": [
+        "A_A62C17",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Shin_R",
+      "origin_m": [
+        0.234,
+        -0.427,
+        -0.014
+      ],
+      "parent": "Thigh_R",
+      "axis": "knee X. Includes boot.",
+      "triangles": 3452,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_36383B",
+        "A_454C58",
+        "A_A62C17",
+        "A_DEA747",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "UpperArm_R",
+      "origin_m": [
+        0.19,
+        0.449,
+        0.078
+      ],
+      "parent": "Body",
+      "axis": "shoulder Y/Z",
+      "triangles": 996,
+      "materials": [
+        "A_10141B",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    },
+    {
+      "name": "ForeArm_R",
+      "origin_m": [
+        0.474,
+        0.358,
+        0.085
+      ],
+      "parent": "UpperArm_R",
+      "axis": "elbow Z",
+      "triangles": 1900,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_292F3A",
+        "A_A62C17",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Wing_L",
+      "origin_m": [
+        -0.168,
+        0.425,
+        0.07
+      ],
+      "parent": "Body",
+      "axis": "armpit Y. Flex no more than 2 degrees.",
+      "triangles": 2260,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_242C3A"
+      ]
+    },
+    {
+      "name": "Wing_R",
+      "origin_m": [
+        0.168,
+        0.425,
+        0.07
+      ],
+      "parent": "Body",
+      "axis": "armpit Y. Flex no more than 2 degrees.",
+      "triangles": 2260,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_242C3A"
+      ]
+    },
+    {
+      "name": "Tail",
+      "origin_m": [
+        0.0,
+        -0.041,
+        0.0
+      ],
+      "parent": "Pelvis",
+      "axis": "crotch X. Limit flex to 3 degrees.",
+      "triangles": 2304,
+      "materials": [
+        "A_A62C17",
+        "A_E84616"
+      ]
+    }
+  ],
+  "triangles": 33112,
+  "slots": 58,
+  "materials": {
+    "A_E84616": [
+      0.61,
+      0.02
+    ],
+    "A_1B222D": [
+      0.69,
+      0
+    ],
+    "A_A62C17": [
+      0.61,
+      0.02
+    ],
+    "A_F6EAD7": [
+      0.61,
+      0.02
+    ],
+    "A_10141B": [
+      0.69,
+      0
+    ],
+    "A_242C3A": [
+      0.61,
+      0.02
+    ],
+    "A_454C58": [
+      0.34,
+      0.16
+    ],
+    "A_AEAFAF": [
+      0.23,
+      0.63
+    ],
+    "A_292F3A": [
+      0.34,
+      0.16
+    ],
+    "A_325775": [
+      0.12,
+      0.36
+    ],
+    "A_B6CEE0": [
+      0.12,
+      0.36
+    ],
+    "A_36383B": [
+      0.52,
+      0.0
+    ],
+    "A_DEA747": [
+      0.52,
+      0.0
+    ]
+  },
+  "notes": {
+    "origin": "Pilot hip centered on flight path. Blender coordinates.",
+    "wings": "Pair arm roll with the adjoining Wing. Avoid large yaw movements that would open the suit.",
+    "chute": "Attach the independent Chute at Pack pivot plus 0.07 m toward +Z.",
+    "preview": "Banking shot is an articulated pose. Export is level."
+  },
+  "bounds_m": [
+    [
+      -0.854227,
+      -1.000544,
+      -0.132851
+    ],
+    [
+      0.854227,
+      0.846732,
+      0.317654
+    ]
+  ]
+}

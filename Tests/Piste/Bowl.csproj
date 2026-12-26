@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Piste Condition="'$(Piste)' == ''">../../Assets/Altitude/Slalom</Piste>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Altitude/Slalom/SkiRun.cs" />
+    <Compile Include="$(Piste)/SnowBowl.cs" />
+    <Compile Include="$(Piste)/Skiing.cs" />
+    <Compile Include="Numerics.cs" />
+    <Compile Include="Bowl.cs" />
+  </ItemGroup>
+</Project>

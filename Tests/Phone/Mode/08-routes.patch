@@ -1,0 +1,24 @@
+diff --git a/Tools/Phone/iOS/AltitudePad/PadViews.swift b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+--- a/Tools/Phone/iOS/AltitudePad/PadViews.swift
++++ b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+@@ -374,7 +374,7 @@
+             VStack(spacing:gap) {
+                 HStack(spacing:14) {
+                     AltitudeMark()
+-                    Text(sport.name + "  /  " + (display.live ? instruction : sport.route))
++                    Text(sport.name + "  /  " + (display.live ? instruction : display.offersLength ? "看 Mac 确认线路" : sport.route))
+                         .font(.system(size:13,weight:.medium)).minimumScaleFactor(0.76).foregroundStyle(Ink.smoke)
+                     Spacer(minLength: 2)
+                     Circle().fill(display.centered ? Ink.mint : Ink.orange).frame(width:7,height:7)
+diff --git a/Tools/Phone/Web/Controller.html b/Tools/Phone/Web/Controller.html
+--- a/Tools/Phone/Web/Controller.html
++++ b/Tools/Phone/Web/Controller.html
+@@ -141,7 +141,7 @@
+   $('play').hidden=!inPlay;$('sheet').hidden=inPlay;
+   $('connection').className=centered?'':'wait';
+   $('connection').textContent=centered?'触控已连接 · 已回正':'触控已连接 · 请回正';
+-  $('route').textContent=v[0]+'  /  '+v[1];
++  $('route').textContent=v[0]+'  /  '+(offersLength()?'看 Mac 确认线路':v[1]);
+   $('turn').textContent='横过来，双手握住';
+   $('portraitHelp').textContent='若画面没有旋转，请检查竖屏锁定。触控模式无需动作权限。';
+   $('brake').firstElementChild.textContent=v[2];$('gas').firstElementChild.textContent=v[3];

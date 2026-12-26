@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Piste Condition="'$(Piste)' == ''">../../Assets/Altitude/Slalom</Piste>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Altitude/Slalom/SkiRun.cs" />
+    <Compile Include="../../Assets/Altitude/Motion/Discipline.cs" />
+    <Compile Include="../../Assets/Altitude/Motion/FieldAudio.cs" />
+    <Compile Include="../../Assets/Altitude/World/Talus.cs" />
+    <Compile Include="../../Assets/Altitude/World/Geometry.cs" />
+    <Compile Include="$(Piste)/*.cs" Exclude="$(Piste)/SkiRun.cs" />
+    <Compile Include="Binding.cs" />
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(Managed)/UnityEngine.CoreModule.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(Managed)/UnityEngine.AudioModule.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(Managed)/UnityEngine.PhysicsModule.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="UnityEngine.ManagedKernelModule"><HintPath>$(Managed)/UnityEngine.ManagedKernelModule.dll</HintPath><Private>False</Private></Reference>
+  </ItemGroup>
+</Project>

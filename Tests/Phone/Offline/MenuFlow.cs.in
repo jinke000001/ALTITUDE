@@ -1,0 +1,178 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+namespace Altitude {
+    partial class AltitudeGame {
+        [DllImport("AltitudePhone")] static extern int sim_frame(double dt,int action,int keys,double turn,double pitch,int side);
+        [DllImport("AltitudePhone")] static extern int sim_status();
+        static int count;
+        static bool early;
+        static void Expect(bool yes,string label) {
+            count++;
+            if(!yes) throw new InvalidOperationException(label);
+        }
+        static void Test(int side) {
+            bool motion=side!=0;
+            double bias=0;
+            using var p=new PhoneLink();
+            var g=new AltitudeGame{phone=p,testProfile=true};
+            g.Select();
+            var k=Keyboard.current=new Keyboard();
+            string mode=motion?side==1?"motion-left":"motion-right":"touch";
+            void Key(Keyboard.Key key){
+                Time.realtimeSinceStartupAsDouble+=1.0/60;
+                key.wasPressedThisFrame=true;g.Update();key.wasPressedThisFrame=false;
+            }
+            void Frame(int action=0,int keys=0,double turn=0,double pitch=0,double dt=1.0/60){
+                Time.realtimeSinceStartupAsDouble+=dt;
+                int result=sim_frame(dt,action,keys,turn,pitch+bias,side);
+                Expect(result>=0,"simulation not attached");
+                g.Update();
+                Expect(sim_status()/100==(int)g.state && (sim_status()/10)%10==g.sport,"Mac screen or sport diverged");
+            }
+            void Tap(int code){
+                for(int i=0;i<6;i++)Frame();
+                Frame(code);
+            }
+            bool Neutral()=>g.axes.Turn==0&&g.axes.Gas==0&&g.axes.Brake==0&&g.axes.Pitch==0;
+            Key(motion?k.mKey:k.tKey);
+            Expect(g.showCode&&!p.Connected,"pairing overlay");
+            Frame(-1);
+            Expect(!g.showCode&&g.phoneActive&&!p.Calibrated&&g.state==ScreenState.Menu,"new pair in menu");
+            Tap(3);Expect(g.state==ScreenState.Menu,"no start before center");
+            int rounds=0;
+            foreach(int step in new[]{1,-1}){
+                foreach(int _ in Routes) {
+                    int id=Routes[(g.routeIndex+step+Routes.Length)%Routes.Length];
+                    Tap(step==1?2:1);
+                    Expect(g.sport==id&&g.state==ScreenState.Menu&&!p.Calibrated&&Neutral(),"sport change");
+                    Tap(3);Expect(g.state==ScreenState.Menu,"no stale launch");
+                    bool timed=g.IsTimed;
+                    Tap(9);
+                    Expect(g.IsTimed==(id<5?!timed:false),"timing mode");
+                    Tap(8);
+                    Expect(p.Connected&&!p.Lost&&p.Calibrated&&Neutral(),"center selected mode");
+                    Tap(3);
+                    Expect(g.state==(id==PadLab?ScreenState.Play:ScreenState.Countdown),"start after center");
+                    Frame();
+                    for(int i=0;i<185;i++)Frame(keys:1,turn:.55,pitch:-.65);
+                    Expect(g.state==ScreenState.Play&&g.axes.Gas==1&&g.axes.Brake==0&&g.axes.Turn>.5f&&g.axes.Pitch<-.55f,"pedal and tilt at GO");
+                    if(id!=PadLab) {
+                        // Reset while one pedal and both axes are held.
+                        Frame(5,1,.55,-.65);
+                        Expect(g.resets==1&&Neutral()&&p.WaitingForCenter,"reset guard");
+                        for(int i=0;i<4;i++)Frame(keys:0,turn:.2,pitch:-.6);
+                        Expect(Neutral()&&p.WaitingForCenter,"tilt blocks release");
+                        Thread.Sleep(3);Frame();
+                        Expect(Neutral()&&!p.WaitingForCenter,"fresh neutral after reset");
+                        Frame(keys:2,turn:-.45,pitch:.65);
+                        Expect(g.axes.Gas==0&&g.axes.Brake==1&&g.axes.Turn<-.4f&&g.axes.Pitch>.55f,"new turn after reset");
+                    }
+                    Tap(4);int paused=g.tick;
+                    Expect(g.state==ScreenState.Pause&&Neutral(),"pause");
+                    if(motion&&early){
+                        if(step>0) {
+                            for(int j=0;j<6;j++)Frame(turn:.65,pitch:-.6);
+                            Frame(3,turn:.65,pitch:-.6);
+                        }else{
+                            // Mac Enter before the first fresh pause sample.
+                            Key(k.enterKey);
+                        }
+                        Expect(g.state==ScreenState.Play&&p.WaitingForCenter,"tilted resume starts locked");
+                        // First user press after the page transition, before
+                        // any new fully released frame. Not a preserved input.
+                        Thread.Sleep(4);
+                        bool masked=true;
+                        for(int j=0;j<33;j++){
+                            Frame(keys:1,turn:.65,pitch:-.6);
+                            masked&=p.WaitingForCenter&&p.SampleAgeMs<0;
+                            Expect(Neutral()&&!p.Lost,"held on entry must not arm or disconnect");
+                        }
+                        Frame(keys:0,turn:.65,pitch:-.6);
+                        if(!masked||!Neutral())Console.WriteLine($"observed {mode} sport={id} after early release: masked={masked}, waiting={p.WaitingForCenter}, axes={g.axes.Turn:F3},{g.axes.Pitch:F3}");
+                        Expect(masked&&Neutral()&&p.WaitingForCenter&&p.SampleAgeMs>=0,"tilt still blocks re-entry after early pedal release");
+                        Frame(keys:0,turn:0,pitch:-.6);
+                        Expect(Neutral()&&p.WaitingForCenter,"one axis returned");
+                        Frame();Frame();
+                        Expect(!p.WaitingForCenter&&Neutral(),"resume after first fully neutral sample");
+                        Frame(keys:1,turn:-.65,pitch:.55);
+                        Expect(g.axes.Gas==1&&g.axes.Turn<-.55f&&g.axes.Pitch>.45f,"fresh input reaches the race");
+                    } else { Tap(3);Frame(); }
+                    Expect(g.state==ScreenState.Play&&g.tick>=paused,"resume");
+                    Frame(keys:1,turn:.55,pitch:.55);
+                    Frame(action:-3,dt:.24);
+                    paused=g.tick;
+                    Expect(g.state==ScreenState.Lost&&Neutral()&&p.Lost&&!p.Connected,"silence loses control");
+                    Frame(-1);Frame(keys:1,turn:.65);
+                    Expect(g.state==ScreenState.Lost&&g.tick==paused&&Neutral()&&!p.Calibrated,"no automatic resume");
+                    Tap(8);
+                    Expect(g.state==ScreenState.Lost&&g.tick==paused&&p.Calibrated&&!p.Lost&&Neutral(),"calibration alone keeps stopped");
+                    Tap(3);Frame();
+                    Expect(g.state==ScreenState.Play&&g.tick>=paused,"explicit continue");
+                    if(id!=PadLab){
+                        g.FinishRun();
+                        Tap(6);Expect(g.state==ScreenState.Countdown,"result retry");
+                    }
+                    Tap(4);Tap(7);
+                    Expect(g.state==ScreenState.Menu&&g.sport==id&&Neutral(),"pause back to map");
+                    rounds++;
+                }
+            }
+            if(motion){
+                // From 55 to 30 degrees above the table. A further 22 degree
+                // push is a valid gravity vector, but leaves too little
+                // projection for safe steering. Transport remains attached.
+                bias=-25.0/22.0;
+                Tap(8);Tap(3);
+                for(int i=0;i<185;i++)Frame();
+                Expect(g.state==ScreenState.Play&&p.Connected&&p.Calibrated,"low grip starts");
+                Frame(0,1,.1,-1);
+                int stop=g.tick;
+                Expect(g.state==ScreenState.Lost&&p.Connected&&p.Lost&&!p.Calibrated&&Neutral(),"near-flat locks");
+                bias=0;
+                Tap(8);Expect(g.state==ScreenState.Lost&&!p.Lost&&g.tick==stop,"upright calibration stays paused");
+                Tap(3);Frame();Expect(g.state==ScreenState.Play,"continue after posture loss");
+                Tap(4);Tap(7);
+            }
+            Tap(8);Tap(3);
+            for(int i=0;i<185;i++)Frame(keys:i==0?0:1);
+            int before=g.tick;
+            Expect(g.state==ScreenState.Play&&g.axes.Gas==1,"start for channel handoff");
+            for(int i=0;i<10;i++){
+                motion=!motion;
+                side=motion?(i%4<2?1:-1):0;
+                Key(motion?k.mKey:k.tKey);
+                Expect(g.showCode&&g.state==ScreenState.Pause&&Neutral(),"paused during channel handoff");
+                Frame(-1);
+                Expect(g.state==ScreenState.Lost&&p.Connected&&!p.Calibrated&&p.Motion==motion&&Neutral(),"new channel waiting center");
+                Tap(3);Expect(g.tick==before&&g.state==ScreenState.Lost,"no launch without center on handoff");
+                Tap(8);Tap(3);Frame();Frame(keys:2,turn:.5,pitch:-.5);
+                Expect(g.state==ScreenState.Play&&g.tick>before&&g.axes.Gas==0&&g.axes.Brake==1&&g.axes.Turn>.4f&&g.axes.Pitch<-.4f&&g.source==(motion?"motion":"touch"),"live after handoff");
+                before=g.tick;
+            }
+            if(early&&side!=0)Console.WriteLine("PASS suppressed samples + partial release + fresh axes on both resume paths");
+            Key(k.kKey);
+            Expect(!g.phoneActive&&!p.Connected&&!g.showCode&&Neutral(),"keyboard exit");
+            Console.WriteLine($"PASS {mode} {rounds} route changes across [{string.Join(',',Routes)}] start, held pedal, reset, pause, outage, recenter, resume, retry, map and 10 injected channel handoffs");
+        }
+        static int Main(string[] args) {
+            Console.WriteLine("Runtime controller provider "+typeof(PhoneLink).Assembly.GetName().Name);
+            var lib=NativeLibrary.Load(args[0]);
+            NativeLibrary.SetDllImportResolver(typeof(AltitudeGame).Assembly,(name,a,p)=>name=="AltitudePhone"?lib:IntPtr.Zero);
+            var packaged=typeof(PhoneLink).Assembly;
+            if(packaged!=typeof(AltitudeGame).Assembly)
+                NativeLibrary.SetDllImportResolver(packaged,(name,a,p)=>name=="AltitudePhone"?lib:IntPtr.Zero);
+            try {
+                early=Array.IndexOf(args,"--early-pedal")>=0;
+                Time.realtimeSinceStartupAsDouble=5;
+                foreach(int side in new[]{1,-1,0})Test(side);
+                Console.WriteLine($"PASS {count} assertions, simulation only");
+                return 0;
+            }catch(Exception e){
+                Console.WriteLine($"FAIL assertion {count}. {e.Message}");
+                Console.WriteLine(e.StackTrace);
+                return 1;
+            }
+        }
+    }
+}

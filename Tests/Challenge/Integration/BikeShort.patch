@@ -1,0 +1,86 @@
+--- a/Assets/Altitude/Motion/BikeMotion.cs
++++ b/Assets/Altitude/Motion/BikeMotion.cs
+@@ -39,6 +39,17 @@
+         public bool Released {get;private set;}
+         public bool Clean {get;private set;}
+         public bool DeckNow=>Wood&&Raised(S);
++        public bool Yielding {get;private set;}
++        public bool RightAtFork=>FrontToRight(Offset,Choice);
++        bool FrontToRight(float physical,float station)
++        {
++            // The front axle leads by 62 cm. Avoid extrapolating a quarter
++            // second through a reversal, which can swap an intended branch.
++            float wheel=physical+.62f*sideSpeed/Max(4,Speed)+.15f*Turn;
++            float split=.5f*(Loose(station)+Planks(station));
++            return Speed<3.9f&&front!=0?front>0:wheel>split;
++        }
++        float ready,front;
+         float x,sideSpeed,airAngle,cool,launch,brake,compress,cadence;
+         float loadTime,preload,extension,flightScale,rebound,bar,previousLip;
+         public BikeMotion(WestSlope trail){this.trail=trail;Reset(false);}
+@@ -72,7 +83,7 @@
+         }
+         public void Clear()
+         {
+-            Turn=Pump=brake=compress=preload=loadTime=bar=0;Released=false;
++            Yielding=false;ready=front=0;Turn=Pump=brake=compress=preload=loadTime=bar=0;Released=false;
+         }
+         public void Step(float dt,float steer,float push,float stop,float pitch,bool digital)
+         {
+@@ -103,6 +114,7 @@
+                 ground=Axles(S,x,out float basis);
+                 if(takeoff)airAngle=basis+Angle;
+             }
++            Yielding=false;
+             float previous=compress;
+             compress=MoveTowards(compress,supported?held:0,dt*(held>.5f?2.83f:6.5f));
+             Pump=Lerp(Pump,compress,1-Exp(-dt*14));
+@@ -138,6 +150,24 @@
+                 float kick=rebound*(1-Exp(-dt*8));
+                 rebound-=kick;
+                 Speed=Clamp(Speed-loadLoss+kick*(kick<0?1:1-brake)+dt*(forward+pedal+drive+carve-drag-rolling-shift-drift*.31f-brake*8.4f),0,26);
++                // The trail divides at a stream. If the front wheel still points
++                // down the middle, feather the brakes before the unrideable gap.
++                // Steering, an established line or lateral motion releases them.
++                float approach=Choice-S;
++                if(approach>0&&approach<46){
++                    // The front wheel keeps its pointing direction when
++                    // stationary. Trail self-centring returns once rolling.
++                    if(v<3&&Abs(turn)>.105f&&Abs(Turn)>.095f&&turn*Turn>0)front=Sign(Turn);
++                    if(v>3.6f||brake>.76f&&Abs(turn)<.12f)front=0;
++                    ready=v<3?Abs(front):Max(Abs(front),Max(Mix(Abs(Turn),.045f,.105f),ready-dt*.8f));
++                    float projected=Abs(x+.43f*sideSpeed+.64f*Turn);
++                    float caution=(1-Mix(projected,.31f,.55f))*(1-Mix(ready,.10f,.32f));
++                    float allowance=Sqrt(2*7.1f*Max(0,approach-.91f));
++                    if(caution>0&&Speed>allowance){
++                        Yielding=true;
++                        Speed=Max(allowance,Speed-dt*9.4f*caution);
++                    }
++                }else ready=front=0;
+                 if(Speed<.2f){sideSpeed=0;if(brake>.28f)Speed=0;}
+             }else{
+                 Speed=Max(1,Speed-(.00091f*v*v)*dt);
+@@ -152,7 +182,7 @@
+             if(prev<Choice&&S>=Choice){
+                 float physical=x+Loose(S);
+                 float shift=Spread(S);
+-                Wood=physical+.26f*sideSpeed>.14f;
++                Wood=FrontToRight(physical,Choice);
+                 x=physical-Side(S);
+                 sideSpeed=sideSpeed*.68f+.43f*(shift-Spread(S))*Speed;
+             }
+--- a/Assets/Altitude/Motion/Downhill.cs
++++ b/Assets/Altitude/Motion/Downhill.cs
+@@ -21,9 +21,10 @@
+         public override string Hint
+         {
+             get{
++                if(cycle.Yielding)return cycle.Speed<.5f?"轻转车把起步    ← 左线    右线 →":"分岔减速    向左或向右选路";
+                 if(Distance>=140&&Distance<BikeMotion.Choice){
+-                    if(Distance<164)return "前方分道    左边土坡，右边木道";
+-                    bool right=cycle.Offset+.26f*cycle.SideSpeed>.14f;
++                    if(Distance<164)return "转动车把选路    左土坡    右木道";
++                    bool right=cycle.RightAtFork;
+                     return right?"右侧木道    保持路线  →":"←  左侧土坡    向右可上木道";
+                 }
+                 if(cycle.Air>.24f)return "前后调整车头，顺坡落地";

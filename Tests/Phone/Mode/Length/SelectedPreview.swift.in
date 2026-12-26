@@ -1,0 +1,17 @@
+        for sport in 0...4 {
+            for mode in 0...1 {
+                for selection in 1...2 {
+                    let offered = MASK & (1 << sport) != 0
+                    if selection==2 && !offered {continue}
+                    let name=String(sport)+"-"+(mode==0 ? "touch":"motion")+"-"+(selection==1 ? "short":"long")
+                    guard let state=PadDisplay([1,0,sport,selection==1 ? 1:0,0,0,0,0,2,mode,selection],
+                                               mask:MASK,reportsRoute:true),state.offersLength==offered else {print("FAIL confirmed status");exit(2)}
+                    let view=ControllerPanel(display:state,level:1,tap:{ _ in },pedal:{ _,_ in },adjust:{},disconnect:{})
+                    try render(view,size:CGSize(width:752,height:366),file:"Evidence/Phone/\(file)-\(name).png")
+                    try render(view,size:CGSize(width:568,height:260),file:"Evidence/Phone/\(file)-compact-\(name).png")
+                }
+            }
+        }
+        print("PASS simulated SwiftUI route menus for mask MASK.")
+    }
+}

@@ -1,0 +1,19 @@
+--- a/Assets/Altitude/Driving/RallyCar.cs
++++ b/Assets/Altitude/Driving/RallyCar.cs
+@@ -104,3 +104,6 @@
+             double stop = brake * 9.55;
+-            double xf = .49 * drive - .635 * stop, xr = .51 * drive - .365 * stop;
++            // The rear axle unloads under braking. Reduce rear brake effort
++            // before it locks and loses all lateral authority on corner exit.
++            double bias = Max(.635, Min(.765, front + 0.020));
++            double xf = .49 * drive - bias * stop, xr = .51 * drive - (1-bias) * stop;
+             xf = Signed(xf/capF) * capF * (1 - .22*fy*fy);
+@@ -121,3 +124,7 @@
+             double surplus = yaw - Signed(yaw/gripRate)*gripRate;
+-            yawAcc += 6.0 * Atan2(v, refSpeed) - 9.5 * surplus;
++            yawAcc += 6.0 * Atan2(v, refSpeed) - 9.5 * surplus + 6 * brake * Atan2(v, refSpeed);
++            // Dissipate only rotation beyond the steering rack's rolling rate.
++            double requested = u * Tan(delta) / Base;
++            double trailing = Max(0, Abs(yaw) - Max(0, Sign(yaw)*requested));
++            yawAcc -= 2.5 * Unit(u/20) * Sign(yaw) * trailing;
+             lastLong += (ax - lastLong) * Min(1, dt * 11);

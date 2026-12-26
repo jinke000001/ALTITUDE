@@ -1,0 +1,481 @@
+{
+  "name": "Enduro",
+  "revision": "004",
+  "axes": "+X right, +Y forward, +Z up, metre",
+  "parts": [
+    {
+      "name": "Frame",
+      "origin_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent": null,
+      "axis": "fixed",
+      "triangles": 2744,
+      "materials": [
+        "A_145567",
+        "A_1A2028",
+        "A_292931",
+        "A_368999",
+        "A_75818A",
+        "A_B7BEC1",
+        "A_E85008"
+      ]
+    },
+    {
+      "name": "Swingarm",
+      "origin_m": [
+        0.0,
+        -0.177,
+        0.442
+      ],
+      "parent": "Frame",
+      "axis": "X",
+      "triangles": 748,
+      "materials": [
+        "A_145567",
+        "A_1A2028",
+        "A_75818A"
+      ]
+    },
+    {
+      "name": "WheelRear",
+      "origin_m": [
+        0.0,
+        -0.62,
+        0.37
+      ],
+      "parent": "Swingarm",
+      "axis": "X",
+      "triangles": 8000,
+      "materials": [
+        "A_1A2028",
+        "A_201E1B",
+        "A_3B342C",
+        "A_75818A",
+        "A_B7BEC1"
+      ]
+    },
+    {
+      "name": "Fork",
+      "origin_m": [
+        0.0,
+        0.324,
+        0.91
+      ],
+      "parent": "Frame",
+      "axis": "(0,-0.44,+0.90)",
+      "triangles": 1568,
+      "materials": [
+        "A_0D1116",
+        "A_1A2028",
+        "A_75818A",
+        "A_D49535",
+        "A_E85008"
+      ]
+    },
+    {
+      "name": "WheelFront",
+      "origin_m": [
+        0.0,
+        0.62,
+        0.37
+      ],
+      "parent": "Fork",
+      "axis": "X",
+      "triangles": 6676,
+      "materials": [
+        "A_1A2028",
+        "A_201E1B",
+        "A_3B342C",
+        "A_75818A",
+        "A_B7BEC1"
+      ]
+    },
+    {
+      "name": "Crank",
+      "origin_m": [
+        0.0,
+        -0.176,
+        0.358
+      ],
+      "parent": "Frame",
+      "axis": "X",
+      "triangles": 496,
+      "materials": [
+        "A_1A2028",
+        "A_75818A"
+      ]
+    },
+    {
+      "name": "PedalL",
+      "origin_m": [
+        -0.135,
+        -0.346,
+        0.358
+      ],
+      "parent": "Crank",
+      "axis": "X",
+      "triangles": 60,
+      "materials": [
+        "A_1A2028"
+      ]
+    },
+    {
+      "name": "PedalR",
+      "origin_m": [
+        0.135,
+        -0.006,
+        0.358
+      ],
+      "parent": "Crank",
+      "axis": "X",
+      "triangles": 60,
+      "materials": [
+        "A_1A2028"
+      ]
+    },
+    {
+      "name": "Pelvis",
+      "origin_m": [
+        0.0,
+        -0.273,
+        1.126
+      ],
+      "parent": "Frame",
+      "axis": "XYZ",
+      "triangles": 236,
+      "materials": [
+        "A_212029"
+      ]
+    },
+    {
+      "name": "BootL",
+      "origin_m": [
+        -0.135,
+        -0.431,
+        0.463
+      ],
+      "parent": "PedalL",
+      "axis": "X",
+      "triangles": 514,
+      "materials": [
+        "A_201E1B",
+        "A_39343A",
+        "A_414148",
+        "A_75818A"
+      ]
+    },
+    {
+      "name": "ThighL",
+      "origin_m": [
+        -0.087,
+        -0.273,
+        1.126
+      ],
+      "parent": "Pelvis",
+      "axis": "X",
+      "triangles": 600,
+      "materials": [
+        "A_1A2028",
+        "A_212029",
+        "A_39343A",
+        "A_414148"
+      ]
+    },
+    {
+      "name": "ShinL",
+      "origin_m": [
+        -0.182792,
+        -0.08224,
+        0.740104
+      ],
+      "parent": "ThighL",
+      "axis": "X",
+      "triangles": 1026,
+      "materials": [
+        "A_1A2028",
+        "A_212029",
+        "A_39343A",
+        "A_414148",
+        "A_AC7156"
+      ]
+    },
+    {
+      "name": "BootR",
+      "origin_m": [
+        0.135,
+        -0.091,
+        0.463
+      ],
+      "parent": "PedalR",
+      "axis": "X",
+      "triangles": 514,
+      "materials": [
+        "A_201E1B",
+        "A_39343A",
+        "A_414148",
+        "A_75818A"
+      ]
+    },
+    {
+      "name": "ThighR",
+      "origin_m": [
+        0.087,
+        -0.273,
+        1.126
+      ],
+      "parent": "Pelvis",
+      "axis": "X",
+      "triangles": 600,
+      "materials": [
+        "A_1A2028",
+        "A_212029",
+        "A_39343A",
+        "A_414148"
+      ]
+    },
+    {
+      "name": "ShinR",
+      "origin_m": [
+        0.173244,
+        0.07955,
+        0.875497
+      ],
+      "parent": "ThighR",
+      "axis": "X",
+      "triangles": 1026,
+      "materials": [
+        "A_1A2028",
+        "A_212029",
+        "A_39343A",
+        "A_414148",
+        "A_AC7156"
+      ]
+    },
+    {
+      "name": "Torso",
+      "origin_m": [
+        0.0,
+        -0.273,
+        1.141
+      ],
+      "parent": "Pelvis",
+      "axis": "X",
+      "triangles": 3640,
+      "materials": [
+        "A_1A2028",
+        "A_AC7156",
+        "A_AD340E",
+        "A_E85008",
+        "A_F1E9D9"
+      ]
+    },
+    {
+      "name": "UpperArmL",
+      "origin_m": [
+        -0.165,
+        0.112,
+        1.414
+      ],
+      "parent": "Torso",
+      "axis": "X",
+      "triangles": 464,
+      "materials": [
+        "A_E85008"
+      ]
+    },
+    {
+      "name": "ForearmL",
+      "origin_m": [
+        -0.376,
+        0.012,
+        1.201
+      ],
+      "parent": "UpperArmL",
+      "axis": "X",
+      "triangles": 800,
+      "materials": [
+        "A_1A2028",
+        "A_AD340E",
+        "A_E85008"
+      ]
+    },
+    {
+      "name": "UpperArmR",
+      "origin_m": [
+        0.165,
+        0.112,
+        1.414
+      ],
+      "parent": "Torso",
+      "axis": "X",
+      "triangles": 464,
+      "materials": [
+        "A_E85008",
+        "A_F1E9D9"
+      ]
+    },
+    {
+      "name": "ForearmR",
+      "origin_m": [
+        0.376,
+        0.012,
+        1.201
+      ],
+      "parent": "UpperArmR",
+      "axis": "X",
+      "triangles": 800,
+      "materials": [
+        "A_1A2028",
+        "A_AD340E",
+        "A_E85008"
+      ]
+    },
+    {
+      "name": "GloveL",
+      "origin_m": [
+        -0.333,
+        0.275,
+        0.986
+      ],
+      "parent": "Fork",
+      "axis": "X",
+      "triangles": 592,
+      "materials": [
+        "A_0D1116",
+        "A_1A2028"
+      ]
+    },
+    {
+      "name": "GloveR",
+      "origin_m": [
+        0.333,
+        0.275,
+        0.986
+      ],
+      "parent": "Fork",
+      "axis": "X",
+      "triangles": 592,
+      "materials": [
+        "A_0D1116",
+        "A_1A2028"
+      ]
+    },
+    {
+      "name": "Head",
+      "origin_m": [
+        0.0,
+        0.199,
+        1.495
+      ],
+      "parent": "Torso",
+      "axis": "XZ",
+      "triangles": 4516,
+      "materials": [
+        "A_0D1116",
+        "A_1A2028",
+        "A_273B52",
+        "A_39343A",
+        "A_75818A",
+        "A_E85008"
+      ]
+    }
+  ],
+  "triangles": 36736,
+  "slots": 80,
+  "materials": {
+    "A_145567": [
+      0.3,
+      0.28
+    ],
+    "A_1A2028": [
+      0.62,
+      0
+    ],
+    "A_292931": [
+      0.62,
+      0
+    ],
+    "A_368999": [
+      0.3,
+      0.28
+    ],
+    "A_75818A": [
+      0.27,
+      0.72
+    ],
+    "A_B7BEC1": [
+      0.27,
+      0.72
+    ],
+    "A_E85008": [
+      0.78,
+      0
+    ],
+    "A_201E1B": [
+      0.62,
+      0
+    ],
+    "A_3B342C": [
+      0.62,
+      0
+    ],
+    "A_0D1116": [
+      0.62,
+      0
+    ],
+    "A_D49535": [
+      0.27,
+      0.72
+    ],
+    "A_212029": [
+      0.78,
+      0
+    ],
+    "A_39343A": [
+      0.78,
+      0
+    ],
+    "A_414148": [
+      0.78,
+      0
+    ],
+    "A_AC7156": [
+      0.78,
+      0
+    ],
+    "A_AD340E": [
+      0.78,
+      0
+    ],
+    "A_F1E9D9": [
+      0.78,
+      0
+    ],
+    "A_273B52": [
+      0.15,
+      0.32
+    ]
+  },
+  "notes": {
+    "wheelRadius": 0.37,
+    "wheelbase": 1.24,
+    "crankRadius": 0.17,
+    "frontSteering": "Fork axis +Z leaning toward -Y. Pivot at crown top.",
+    "stance": "Level pedals. Rotate each pedal against its crank to keep soles level. Boots follow each pedal. For sustained pedalling, solve the shin and thigh to the ankle anchors."
+  },
+  "bounds_m": [
+    [
+      -0.433,
+      -0.99,
+      9.6e-05
+    ],
+    [
+      0.433,
+      0.99,
+      1.74514
+    ]
+  ]
+}

@@ -1,0 +1,31 @@
+        let offered = await js("return hasLength && routeMask===MASK")
+        check(offered=="EXPECTED","route support")
+        for idx:Int32 in [0,1,2,3,4,6,5] {
+            api.state(0,idx)
+            await wait(130)
+            let ok = await js("const a=$('distance'),r=a.getBoundingClientRect(),b=$('map').getBoundingClientRect();return !a.hidden&&r.width>=44&&r.height>=42&&r.right<=b.left&&a.scrollWidth<=a.clientWidth+1&&a.scrollHeight<=a.clientHeight+1")
+            let available = (MASK & (1 << idx)) != 0
+            check(ok==(available ? "true" : "false"),"visibility and room \(idx)")
+            if idx==0 || idx==4 || idx==6 {try? await snap("select\(idx)")}
+            if available {
+                check(await js("return $('distance').innerText==='短线 / 全程'")=="true","route label")
+                await tap("center",code:8)
+                check(api.flags==3,"centered before change")
+                await tap("distance",code:11)
+                check(api.flags==1,"disabled after change")
+                check(api.values[0...3].allSatisfy{$0==0},"neutral following selection")
+                await tap("map",code:7)
+                await tap("distance",code:11)
+                await tap("map",code:7)
+                check(api.flags==1 && api.take()==0,"no stale input after second choice")
+            } else {
+                _=await js("action(11)")
+                await wait(110)
+                check(api.take()==0,"unsupported operation cannot be injected")
+            }
+            if idx < 5 {await tap("aux",code:9)}
+            check(await js("return $('aux').hidden")==(idx<5 ? "false":"true"),"regular timing")
+        }
+        api.state(0,0)
+        await wait(150)
+        log("PASS all seven sports, independent length and timing, stable map, compact fit. Capability="+offered)

@@ -1,0 +1,23 @@
+{
+  "name": "LarchSprayB",
+  "seed": 733419,
+  "vertices": 75623,
+  "faces": 32513,
+  "aspect": 0.518,
+  "width": 1024,
+  "height": 1024,
+  "bounds": [
+    72,
+    28,
+    994,
+    1023
+  ],
+  "bottom_center": 255,
+  "coverage": 0.3442,
+  "mean_rgb": [
+    197.97,
+    128.09,
+    24.89
+  ],
+  "dark_edges": 0
+}

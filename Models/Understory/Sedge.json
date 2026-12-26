@@ -1,0 +1,23 @@
+{
+  "name": "Sedge",
+  "seed": 722440,
+  "vertices": 12058,
+  "faces": 6685,
+  "aspect": 1.3862,
+  "width": 512,
+  "height": 512,
+  "bounds": [
+    34,
+    22,
+    474,
+    511
+  ],
+  "bottom_center": 255,
+  "coverage": 0.2315,
+  "mean_rgb": [
+    143.28,
+    134.18,
+    45.66
+  ],
+  "dark_edges": 0
+}

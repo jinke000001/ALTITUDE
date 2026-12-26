@@ -1,0 +1,31 @@
+#!/bin/zsh
+# Scoped real player pass. Never reuse a proof directory.
+set -euo pipefail
+cd "${0:A:h}/.."
+v="$1"; pathName="$2"; job="$3"
+app="$PWD/Builds/$v/ALTITUDE.app/Contents/MacOS/ALTITUDE"
+proof="$PWD/Evidence/$v/$job"
+[[ -x "$app" && ! -e "$proof" && "$job" != /* && "$job" != *..* ]] || exit 7
+mkdir -p "$proof"
+shift 3
+for option in "$@"; do
+  if [[ "$option" == -altReplay ]]; then
+    python3 -B Tools/Review/replay_stage.py "$pathName" "$@" > "$proof/preflight.log" 2>&1 || {
+      cat "$proof/preflight.log" >&2
+      exit 9
+    }
+    cat "$proof/preflight.log"
+    break
+  fi
+done
+run=()
+if [[ "$pathName" != manual ]]; then run=(-altRun "$pathName"); fi
+player=("$app")
+if [[ "${ALT_WINDOWS:-normal}" == normal ]]; then
+  player=(/usr/bin/open -n -W "$PWD/Builds/$v/ALTITUDE.app" --args)
+elif [[ "${ALT_RESOURCES:-0}" == 1 ]]; then
+  player=(/usr/bin/time -l -o "$proof/resources.txt" "$app")
+fi
+"${player[@]}" -logFile "$proof/player.log" -altOut "$proof" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 "${run[@]}" "$@" > "$proof/stdio.log" 2>&1
+tail -7 "$proof/events.tsv"
+python3 -B Tools/Review/player_exit.py "$proof" "$pathName" "$v"

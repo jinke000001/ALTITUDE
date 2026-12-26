@@ -1,0 +1,11 @@
+#!/bin/zsh
+# A smaller copy of the captured footage for inline playback. Retains game time and sound.
+set -euo pipefail
+cd "${0:A:h}/../.."
+[[ -f "$1" && "${1:A}" == "$PWD"/Evidence/* && "$1" == *.mp4 ]] ||exit 1
+dest="${1:r}-720p.mp4"
+f=(.work/Review/vendor/imageio_ffmpeg/binaries/ffmpeg-*(N))
+[[ -x "$f[1]" ]]||exit 2
+"$f[1]" -nostdin -hide_banner -loglevel error -n -i "$1" -vf scale=1280:-2:flags=lanczos -threads 4 -c:v libx264 -crf 22 -preset fast -maxrate 7900k -bufsize 13500k -fps_mode vfr -enc_time_base:v 1:1000 -pix_fmt yuv420p -c:a copy -movflags +faststart "$dest"
+"$f[1]" -nostdin -hide_banner -loglevel error -xerror -i "$dest" -fps_mode passthrough -enc_time_base:v 1:1000000 -f null -
+ls -lah "$dest"

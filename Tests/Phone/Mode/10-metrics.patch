@@ -1,0 +1,44 @@
+diff --git a/Tools/Phone/iOS/AltitudePad/PadViews.swift b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+--- a/Tools/Phone/iOS/AltitudePad/PadViews.swift
++++ b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+@@ -324,6 +324,7 @@
+     private var sport: SportLabel { SportLabel.all[display.sport] }
+     private var menu: Bool { display.screen == 0 }
+     private var routeName: String {
++        if display.reportedRoute==1 && display.sport==4 { return "双石门" }
+         if display.reportedRoute==2 {
+             switch display.sport {
+             case 2:return "西坡环线"
+@@ -339,6 +340,8 @@
+         switch display.sport {
+         case 0:return full ? "全程 · 14.56 km" : "短线 · 1.79 km"
+         case 1:return full ? "全程 · 6.41 km" : "短线 · 1.15 km"
++        case 2:return full ? "全程 · 4.00 km" : "短线 · 0.90 km"
++        case 3:return full ? "全程 · 17.14 km" : "短线 · 2.31 km"
+         default:return full ? "全程" : "短线"
+         }
+     }
+diff --git a/Tools/Phone/Web/Controller.html b/Tools/Phone/Web/Controller.html
+--- a/Tools/Phone/Web/Controller.html
++++ b/Tools/Phone/Web/Controller.html
+@@ -136,8 +136,8 @@
+ const lines=[
+   ['望桥台 → 白石村','东山口 → 白石村','1.79 km','14.56 km'],
+   ['北坡雪碗 → 雪鞍站','北脊风口 → 雪鞍站','1.15 km','6.41 km'],
+-  ['雪鞍站 → 西桥头','雪鞍站 → 西桥头'],
+-  ['回青湖 → 冰川谷口','回青湖 → 冰川源头'],
++  ['雪鞍站 → 西桥头','雪鞍站 → 西桥头','0.90 km','4.00 km'],
++  ['回青湖 → 冰川谷口','回青湖 → 冰川源头','2.31 km','17.14 km'],
+   ['石门崖 → 湖西草甸','石门崖 → 湖西草甸']
+ ];
+ const hasLength=Number.isInteger(routeMask)&&routeMask>0&&routeMask<=31;
+@@ -152,7 +152,8 @@
+   $('connection').textContent=centered?'触控已连接 · 已回正':'触控已连接 · 请回正';
+   const full=reportedRoute===2;
+   const line=reportedRoute?lines[sport]:null;
+-  const name=full&&sport===2?'西坡环线':full&&sport===4?'双岸归航':v[1];
++  const name=full&&sport===2?'西坡环线':
++    line&&sport===4?(full?'双岸归航':'双石门'):v[1];
+   $('route').textContent=v[0]+'  /  '+(!line&&offersLength()?'看 Mac 确认线路':name);
+   $('turn').textContent='横过来，双手握住';
+   $('portraitHelp').textContent='若画面没有旋转，请检查竖屏锁定。触控模式无需动作权限。';

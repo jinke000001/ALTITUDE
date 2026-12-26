@@ -1,0 +1,162 @@
+diff --git a/Tools/Phone/analyze.py b/Tools/Phone/analyze.py
+--- a/Tools/Phone/analyze.py
++++ b/Tools/Phone/analyze.py
+@@ -154,26 +154,44 @@
+                     last_echo_ms=quantiles(self.echo), gaps_over_100_ms=self.gaps)
+ 
+ 
+-def analyze(stream, source="unknown", begin=0., end=math.inf, capture=None):
++def analyze(stream, source="unknown", begin=0., end=math.inf, capture=None, allow_switch=False):
+     if not (0 <= begin < end and source in SOURCES):
+         raise TraceError("无效来源或时间范围")
+     groups = []
+     n, prev, current = 0, None, None
++    segment=1
++    mode_edges=[]
+     for line, r in records(stream):
++        changed=prev is not None and r['index']!=1 and r["motion"]!=prev["motion"]
+         if prev is None or r["index"] == 1:
+             n += 1
++            segment = 1
+             current = None
+         elif (r["index"] <= prev["index"] or r["receive_ms"] < prev["receive_ms"]
+-                or r["motion"] != prev["motion"] or r["connection"] < prev["connection"]
++                or (changed and not allow_switch) or r["connection"] < prev["connection"]
+                 or r["connection"] == prev["connection"] and
+-                   (r["seq"] <= prev["seq"] or r["sample_us"] < prev["sample_us"])):
++                   (r["seq"] <= prev["seq"] or not changed and r["sample_us"] < prev["sample_us"])):
+             raise TraceError(f"第 {line} 行的采样序号、时刻或来源不连续")
++        if changed:
++            if (r["flags"]==3 or any(r[k] for k in ("steer","pitch","throttle","brake")) or
++                r["index"]!=prev["index"]+1 or r["connection"]!=prev["connection"] or r["screen"] in (1,2)):
++                raise TraceError(f"第 {line} 行无法确认同连接内的中立切换")
++            segment+=1
++            current=None
++            if begin<=r["receive_ms"]<=end and (capture is None or n==capture):
++                mode_edges.append(dict(capture=n,index=r["index"],connection=r["connection"],
++                                       motion=r["motion"],receive_ms=r["receive_ms"],
++                                       previous_index=prev["index"],previous_motion=prev["motion"],
++                                       rx_gap_ms=r["receive_ms"]-prev["receive_ms"],
++                                       skipped_seq=r["seq"]-prev["seq"]-1,
++                                       previous_lost=bool(prev["flags"]&4),lost=bool(r["flags"]&4)))
+         prev = r
+         if not begin <= r["receive_ms"] <= end or capture is not None and n != capture:
+             continue
+         if current is None:
+             current = Stats(n, r)
+-            if begin == 0:
++            current.segment=segment
++            if begin == 0 and segment==1:
+                 current.holes += r["index"] - 1
+             groups.append(current)
+         current.add(r)
+@@ -181,15 +199,26 @@
+         raise TraceError("选定范围内没有完整样本")
+     return dict(source=source, source_declared_by_operator=True,
+                 interpretation="Recorded packets only. Last-echo includes scheduling. No hand-to-display or real-device verdict.",
+-                captures=[g.output() for g in groups])
++                captures=[dict(g.output(),input_segment=g.segment) for g in groups],
++                input_mode_changes=mode_edges,
++                input_switch_gaps_over_100_ms=[edge for edge in mode_edges if edge["rx_gap_ms"]>100],
++                absent_during_input_switches=sum(edge["skipped_seq"] for edge in mode_edges))
+ 
+ 
+ def text_report(summary):
+     print("输入来源由测试者指定，当前为", summary["source"])
+     print("只统计 Mac 收到的有效样本。网络回声含调度等待，无法判断手到画面延迟。")
++    if summary["input_mode_changes"]:
++        print("同连接内输入方式切换",len(summary["input_mode_changes"]),"次。段内独立计算传感器间隔。")
++        print("切换边界的 Mac 接收间隔超过 100 ms 共",len(summary["input_switch_gaps_over_100_ms"]),
++              "次，缺序",summary["absent_during_input_switches"],"个。")
++        for edge in summary["input_mode_changes"]:
++            if edge["rx_gap_ms"]>100 or edge["skipped_seq"] or edge["lost"] or edge["previous_lost"]:
++                print(f"  采集 {edge['capture']} 行 {edge['index']} 切换接收间隔 {edge['rx_gap_ms']:.3f} ms，"
++                      f"缺序 {edge['skipped_seq']}，锁定 {edge['previous_lost']} → {edge['lost']}")
+     for g in summary["captures"]:
+-        channel = "原生体感" if g["channel"] == "motion" else "网页触控"
+-        print(f"第 {g['capture']} 段 · {channel} · {g['observed_ms']/1000:.3f} 秒 · "
++        channel = "体感" if g["channel"] == "motion" else "触控"
++        print(f"采集 {g['capture']} 第 {g['input_segment']} 段 · {channel} · {g['observed_ms']/1000:.3f} 秒 · "
+               f"{g['rows']} 行 · {g['distinct_samples']} 次不同采样")
+         if g["first_sample_already_centered"]:
+             print("  本段首帧已回正，无法据此确定此前的回正时刻。")
+@@ -228,12 +257,13 @@
+     ap.add_argument("--to-ms", type=float, default=math.inf)
+     ap.add_argument("--capture", type=int)
+     ap.add_argument("--json", action="store_true")
++    ap.add_argument("--allow-switch",action="store_true",help="仅用于支持原生加密触控与体感切换的新版手柄")
+     args = ap.parse_args()
+     try:
+-        if "synthetic" in args.file.name.lower() and args.source == "iphone":
++        if "synthetic" in str(args.file).lower() and args.source == "iphone":
+             raise TraceError("模拟文件不得标为真机数据")
+         with args.file.open("r", newline="", encoding="utf-8-sig") as f:
+-            summary = analyze(f, args.source, args.from_ms, args.to_ms, args.capture)
++            summary = analyze(f, args.source, args.from_ms, args.to_ms, args.capture,args.allow_switch)
+     except TraceError as e:
+         ap.error(str(e))
+     except (OSError, UnicodeError, csv.Error):
+diff --git a/Tests/Phone/Replay.swift b/Tests/Phone/Replay.swift
+--- a/Tests/Phone/Replay.swift
++++ b/Tests/Phone/Replay.swift
+@@ -35,19 +35,25 @@
+             last = -1
+             needsCenter = expectedFlags==3 && expectedEvent != 8
+             game=InputGate(motion:motion,screen:screen,sport:sport)
+-            game!.attach(at)
++            game!.allowSwitch=motion
++            game!.attach(at,negotiated:motion)
+         }
+         let g=game!
+-        require(ix==previousIndex+1 && at>=last && id>=previousConnection && motion==g.motion,"missing rows or mixed sessions")
++        require(ix==previousIndex+1 && at>=last && id>=previousConnection ,"missing rows or mixed sessions")
+         previousIndex=ix
+         last=at
+         if id != previousConnection {
+             g.detach()
+-            g.attach(at)
++            g.attach(at,negotiated:g.allowSwitch)
+             previousConnection=id
+             needsCenter=false
+         }
+         g.setState(screen,sport:sport)
++        if motion != g.motion {
++            _=g.heartbeat(at)
++            require(expectedFlags != 3 && expectedAxes.neutral,"a mode change requires a released sample")
++            require(g.selectInput(motion,challenge:g.serial,now:at),"mode change during active play")
++        }
+         if needsCenter && expectedEvent != 8 {
+             skipped+=1
+             return
+diff --git a/Tests/Phone/PackageCheck.py b/Tests/Phone/PackageCheck.py
+--- a/Tests/Phone/PackageCheck.py
++++ b/Tests/Phone/PackageCheck.py
+@@ -43,15 +43,27 @@
+     count=0
+     last=0
+     motion=None
++    prior=None
++    changes=0
+     with file.open("r",encoding="utf-8-sig",newline="") as f:
+         for _,r in records(f):
+             if r["index"]==1:
+                 last=0
+                 motion=r["motion"]
+-            require(r["index"]==last+1 and r["motion"]==motion,"missing or reordered rows")
++            require(r["index"]==last+1,"missing or reordered rows")
++            if r["motion"]!=motion:
++                require(prior is not None and r["connection"]==prior["connection"] and
++                        r["seq"]>prior["seq"] and r["receive_ms"]>=prior["receive_ms"] and
++                        r["screen"] not in (1,2) and r["flags"]!=3 and
++                        all(r[k]==0 for k in ("steer","pitch","throttle","brake")),
++                        "unsafe source transition")
++                motion=r["motion"]
++                changes+=1
++            prior=r
+             last=r["index"]
+             count+=1
+     require(count>0,"empty capture")
++    if changes:print("Unarmed input mode changes within the same connection",changes)
+     print("PASS numeric CSV",len(HEADER),"allowed columns,",count,"rows, uninterrupted index within each capture")
+ 
+ 

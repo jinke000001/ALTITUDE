@@ -1,0 +1,8 @@
+// Archived southern query for the 0.1.32 wing survey only.
+public float Height(float x,float z)
+        {
+            if(z>1940)throw new Exception("north of wing survey");
+            int a=RoundToInt((x-West)/Step),b=RoundToInt((z-South)/Step);
+            float top=a>=0&&b>=0&&a<Width&&b<Rows?surface[a+b*Width]:0;
+            return Max(top,Max(land.Triangle(x,z),LakeShore.Surface(x,z)));
+        }

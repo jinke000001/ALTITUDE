@@ -1,0 +1,378 @@
+diff --git a/Assets/Altitude/Phone/PhoneLink.cs b/Assets/Altitude/Phone/PhoneLink.cs
+--- a/Assets/Altitude/Phone/PhoneLink.cs
++++ b/Assets/Altitude/Phone/PhoneLink.cs
+@@ -39,6 +39,10 @@
+             return az_samples(rows, rows.Length);
+         }
+ 
++        // Set once before Open. Bits 0...3 enable full routes for the first
++        // four sports. Unknown masks and unmodified games default to off.
++        public int RouteMask { get; set; }
++        int activeRoutes;
+         public bool Connected { get; private set; }
+         public bool Calibrated { get; private set; }
+         public bool Lost { get; private set; }
+@@ -79,6 +83,10 @@
+             nativeChannel = Motion = motion;
+             try
+             {
++                // Announce route selection before opening the listener. Older
++                // plug-ins ignore the reserved, non-screen state.
++                activeRoutes = RouteMask >= 0 && RouteMask <= 15 ? RouteMask : 0;
++                az_state(-1, activeRoutes);
+                 az_open(motion ? 2 : 0, currentScreen, currentSport);
+                 listening = true;
+                 Poll();
+@@ -147,6 +155,12 @@
+             int code = az_take();
+             // The transport can accept a calibration after this frame's poll.
+             // Refresh that edge so the HUD never reports a stale failed center.
++            if (code == 11) {
++                Poll();
++                return currentScreen == 0 && currentSport < 4 && (activeRoutes & (1 << currentSport)) != 0
++                    && Connected && !Lost && !Calibrated
++                    ? "length" : null;
++            }
+             if (code == 8) Poll();
+             if (code == 5 && InPlay) RequireRelease();
+             return code > 0 && code < Actions.Length ? Actions[code] : null;
+diff --git a/Tools/Phone/Mac/NativeBridge.swift b/Tools/Phone/Mac/NativeBridge.swift
+--- a/Tools/Phone/Mac/NativeBridge.swift
++++ b/Tools/Phone/Mac/NativeBridge.swift
+@@ -5,6 +5,8 @@
+ private let receiver = DispatchQueue(label: "local.altitude.phone", qos: .userInteractive)
+ private var host: PhoneServer?
+ private var trace: TraceBuffer?
++// One-shot capability, consumed before listening. Legacy C# never sets it.
++private var nextRouteMask = 0
+ 
+ @_cdecl("az_open")
+ public func az_open(_ motion: Int32, _ screen: Int32, _ sport: Int32) {
+@@ -16,6 +18,8 @@
+         // The old C# bridge opens motion=1. Advertise version 2 only when
+         // the game explicitly understands dynamic input-source bit 128.
+         next.gate.allowSwitch = motion==2
++        next.gate.routeMask = nextRouteMask
++        nextRouteMask = 0
+         host = next
+         next.gate.onSample = { sample in trace?.push(sample) }
+         next.start(on: LocalAddress.choose())
+@@ -27,12 +31,17 @@
+     receiver.sync {
+         host?.stop()
+         host = nil
++        nextRouteMask = 0
+         trace = nil
+     }
+ }
+ 
+ @_cdecl("az_state")
+ public func az_state(_ screen: Int32, _ sport: Int32) {
++    if screen == -1 {
++        receiver.sync { if host == nil { nextRouteMask = (0...15).contains(sport) ? Int(sport) : 0 } }
++        return
++    }
+     guard let screen = PlayScreen(rawValue: Int(screen)), (0...6).contains(sport) else { return }
+     receiver.sync { host?.setState(screen, sport: Int(sport)) }
+ }
+diff --git a/Tools/Phone/Mac/InputGate.swift b/Tools/Phone/Mac/InputGate.swift
+--- a/Tools/Phone/Mac/InputGate.swift
++++ b/Tools/Phone/Mac/InputGate.swift
+@@ -8,6 +8,7 @@
+         switch action {
+         case .none, .calibrate, .suspend: return true
+         case .prev, .mode: return self == .menu
++        case .length: return self == .menu && (0...3).contains(sport)
+         case .next: return self == .menu || (self == .result && sport == 1)
+         case .ok: return self == .menu || self == .pause || self == .lost || self == .result
+         case .pause: return live
+@@ -19,7 +20,7 @@
+ }
+ 
+ enum PadAction: Int {
+-    case none, prev, next, ok, pause, reset, retry, menu, calibrate, mode, suspend
++    case none, prev, next, ok, pause, reset, retry, menu, calibrate, mode, suspend, length
+     var needsCenter: Bool {
+         switch self {
+         case .ok, .retry, .reset: return true
+@@ -116,6 +117,8 @@
+     // encrypted connection; a browser can never obtain motion privileges.
+     let native: Bool
+     var allowSwitch=false
++    var routeMask=0
++    private(set) var lengthEnabled=false
+     private(set) var dual=false
+     private(set) var motion: Bool
+     var onSample: ((ReceivedSample) -> Void)?
+@@ -155,8 +158,9 @@
+         self.sport = sport
+     }
+ 
+-    func attach(_ time: Double, negotiated: Bool = false) {
++    func attach(_ time: Double, negotiated: Bool = false, length: Bool = false) {
+         dual = native && allowSwitch && negotiated
++        lengthEnabled = (1...15).contains(routeMask) && length && (!native || dual)
+         if !dual { motion = native }
+         connection += 1
+         online = true
+@@ -270,6 +274,12 @@
+         if released { waitingRelease = false; if problem == 1 { problem = 0 } }
+         if f.action != .none && screen.allows(f.action, sport: sport) &&
+             now - lastActionTime >= 0.085 && actions.count < 6 {
++            if f.action == .length {
++                guard lengthEnabled, routeMask & (1 << sport) != 0, !lost, released else { return true }
++                // Same sport, different start. Drop queued starts and disarm
++                // until the new selection is explicitly centered.
++                invalidate(recenter: true)
++            }
+             if f.action == .calibrate {
+                 guard released else { problem = 1; return true }
+                 if motion {
+diff --git a/Tools/Phone/Mac/PhoneServer.swift b/Tools/Phone/Mac/PhoneServer.swift
+--- a/Tools/Phone/Mac/PhoneServer.swift
++++ b/Tools/Phone/Mac/PhoneServer.swift
+@@ -78,12 +78,14 @@
+         let ws = LinkTransport.socket()
+         let allowedOrigin = origin
+         let allowSwitch = native && gate.allowSwitch
++        let routeMask = gate.routeMask
+         ws.setClientRequestHandler(queue) { _, headers in
+             let origins = headers.filter { $0.name.lowercased() == "origin" }
+             let valid = native || (origins.count == 1 && origins[0].value == allowedOrigin)
+             let asks = headers.filter { $0.name.lowercased() == "x-altitude-input" }
+             let both = allowSwitch && asks.count == 1 && asks[0].value == "2"
+-            let replies:[(name:String,value:String)]? = both ? [("X-Altitude-Input","2")] : nil
++            var replies:[(name:String,value:String)]? = both ? [("X-Altitude-Input","2")] : nil
++            if both && routeMask>0 { replies?.append(("X-Altitude-Length",String(routeMask))) }
+             return NWProtocolWebSocket.Response(status: valid ? .accept : .reject, subprotocol: nil, additionalHeaders:replies)
+         }
+         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+@@ -132,7 +134,8 @@
+ 
+     private func buildResponse(host: String, port: NWEndpoint.Port) {
+         let endpoint = "ws://\(host):\(port.rawValue)"
+-        let body = Data(PadAssets.page.replacingOccurrences(of: "__PAD_SOCKET__", with: endpoint).utf8)
++        let page = PadAssets.page.replacingOccurrences(of: "__PAD_SOCKET__", with: endpoint)
++        let body = Data(page.replacingOccurrences(of: "__PAD_LENGTH__", with: String(gate.routeMask)).utf8)
+         let policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src \(endpoint); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+         let header = ["HTTP/1.1 200 OK", "Content-Type: text/html; charset=utf-8", "Cache-Control: no-store",
+                       "Content-Length: \(body.count)", "Connection: close", "Referrer-Policy: no-referrer",
+@@ -205,7 +208,7 @@
+                 let priorFlags = self.gate.flags
+                 guard self.gate.accept(f, now: at) else { self.drop(peer); return }
+                 if f.action == .suspend { self.drop(peer); return }
+-                if priorFlags != self.gate.flags || f.action == .calibrate { self.sendHeartbeat() }
++                if priorFlags != self.gate.flags || f.action == .calibrate || f.action == .length { self.sendHeartbeat() }
+             }
+             self.read(peer)
+         }
+@@ -213,8 +216,9 @@
+ 
+     private func authorize(_ peer: NWConnection, message: String, at: Double) -> Bool {
+         let fields = message.split(separator: "|", omittingEmptySubsequences: false)
+-        let dual = gate.native && gate.allowSwitch && fields.first=="a2"
+-        guard fields.count == 3, fields[0] == "a1" || dual,
++        let length = gate.routeMask>0 && fields.first == (gate.native ? "a2l" : "a1l")
++        let dual = gate.native && gate.allowSwitch && (fields.first=="a2" || length)
++        guard fields.count == 3, fields[0] == "a1" || dual || (!gate.native && length),
+               LinkTransport.validHex(fields[2], length: 32),
+               fields[1] == (gate.native ? "motion" : key) else { reject(peer, "invalid"); return false }
+         if gate.native {
+@@ -241,7 +245,7 @@
+         current = peer
+         burstStart = at
+         burstCount = 0
+-        gate.attach(at,negotiated:dual)
++        gate.attach(at,negotiated:dual,length:length)
+         sendHeartbeat()
+         return true
+     }
+diff --git a/Tools/Phone/iOS/AltitudePad/MotionSession.swift b/Tools/Phone/iOS/AltitudePad/MotionSession.swift
+--- a/Tools/Phone/iOS/AltitudePad/MotionSession.swift
++++ b/Tools/Phone/iOS/AltitudePad/MotionSession.swift
+@@ -28,6 +28,8 @@
+     var pitch = 0
+     var issue = 0
+     var dual = false
++    var routeMask = 0
++    var offersLength: Bool { screen == 0 && (0...3).contains(sport) && routeMask & (1 << sport) != 0 }
+     var motion = true
+     var live: Bool { (screen == 1 || screen == 2) && centered && !lost }
+     init() {}
+@@ -60,6 +62,7 @@
+     private var stick=(x:0.0,y:0.0)
+     private var switchingUntil = -Double.infinity
+     private var dual = false
++    private var routeMask = 0
+     private var nextTry = 0.0
+     private var retries = 0
+     private var offlineSince = 0.0
+@@ -179,8 +182,11 @@
+                 let ws=peer.metadata(definition:NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
+                 let available=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-input"} ?? []
+                 self.dual=available.count==1 && available[0].1=="2"
++                let routes=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-length"} ?? []
++                let mask=routes.count==1 ? Int(routes[0].1) ?? 0 : 0
++                self.routeMask=self.dual && (1...15).contains(mask) && routes[0].1==String(mask) ? mask : 0
+                 self.read(peer)
+-                self.transmit((self.dual ? "a2" : "a1")+"|motion|\(self.clientID)", peer)
++                self.transmit((self.routeMask>0 ? "a2l" : self.dual ? "a2" : "a1")+"|motion|\(self.clientID)", peer)
+             case .failed, .waiting:
+                 if peer.currentPath?.unsatisfiedReason == .localNetworkDenied {
+                     self.resetLink()
+@@ -222,9 +228,10 @@
+             let f = message.split(separator: "|", omittingEmptySubsequences: false)
+             let values = f.dropFirst().compactMap { Int($0) }
+             guard f.count == (self.dual ? 11 : 9), f[0]=="h", values.count==f.count-1,
+-                  let status = PadDisplay(values), status.dual==self.dual, values[0] > self.tick else {
++                  var status = PadDisplay(values), status.dual==self.dual, values[0] > self.tick else {
+                 self.expire(); return
+             }
++            status.routeMask=self.routeMask
+             let switched = self.display.motion != status.motion
+             if switched {
+                 self.stopStick()
+@@ -330,7 +337,7 @@
+     }
+ 
+     func tap(_ code: Int) {
+-        guard (1...9).contains(code),clock>switchingUntil else { return }
++        guard (1...9).contains(code) || (code==11 && display.offersLength && !display.lost),clock>switchingUntil else { return }
+         if code == 8 && clock - sensorTime > 0.10 { return }
+         send(action: code)
+     }
+diff --git a/Tools/Phone/iOS/AltitudePad/PadViews.swift b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+--- a/Tools/Phone/iOS/AltitudePad/PadViews.swift
++++ b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+@@ -441,12 +441,16 @@
+                             .frame(width:geo.size.width*0.19)
+                     }
+                     HStack(spacing: gap) {
+-                        if menu && display.sport<5 { PadButton(title:"计时 / 自由"){tap(9)} }
++                        let tight=display.offersLength && geo.size.width<720
++                        if menu && display.sport<5 { PadButton(title:tight ? "计时/自由":"计时 / 自由"){tap(9)} }
++                        if display.offersLength {
++                            PadButton(title:tight ? "短线/全程":"短线 / 全程",accent:true,enabled:!display.lost){tap(11)}
++                        }
+                         if menu && display.dual { PadButton(title:"山图",accent:true){tap(7)} }
+                         if display.dual {
+                             PadButton(title:display.motion ? "改用触控" : "改用体感",accent:true){toggleInput()}
+                         }
+-                        PadButton(title:"灵敏度 · " + sensitivity){adjust()}
++                        PadButton(title:(tight ? "灵敏度·":"灵敏度 · ") + sensitivity){adjust()}
+                         PadButton(title:"断开连接"){disconnect()}
+                     }.frame(height: compact ? 42 : 48)
+                     HStack(spacing:gap) {
+diff --git a/Tools/Phone/Web/Controller.html b/Tools/Phone/Web/Controller.html
+--- a/Tools/Phone/Web/Controller.html
++++ b/Tools/Phone/Web/Controller.html
+@@ -91,7 +91,7 @@
+     <button id="right"><b>›</b><span>下一项</span></button>
+   </div>
+   <div id="extra">
+-    <button id="aux">计时 / 自由</button><button id="map" class="secondary">山图</button><button id="sensitivity">灵敏度 · 标准</button>
++    <button id="aux">计时 / 自由</button><button id="distance" class="secondary" hidden>短线 / 全程</button><button id="map" class="secondary">山图</button><button id="sensitivity">灵敏度 · 标准</button>
+   </div>
+   <div id="decision"><button id="center" class="secondary">回正</button><button id="go" class="primary">出发</button></div>
+ </section>
+@@ -130,6 +130,9 @@
+   $('connection').className='wait'; $('connection').textContent='等待连接';
+   $('turn').textContent=title; $('portraitHelp').textContent=detail;
+ }
++const routeMask=Number('__PAD_LENGTH__');
++const hasLength=Number.isInteger(routeMask)&&routeMask>0&&routeMask<=15;
++function offersLength(){return hasLength&&screen===0&&sport>=0&&sport<4&&(routeMask&(1<<sport))!==0}
+ function draw(){
+   const v=sports[sport];
+   if(!v||!tick)return;
+@@ -160,9 +163,12 @@
+   $('right').lastElementChild.textContent=menu?'下一项':'山图';
+   $('left').disabled=!menu&&!centered;
+   $('aux').hidden=!menu||sport>=5;
++  $('distance').hidden=!offersLength();
++  $('distance').disabled=lost;
+   $('map').hidden=!menu;
+   $('left').classList.toggle('secondary',relay);
+-  $('extra').style.gridTemplateColumns=!menu?'1fr':$('aux').hidden?'1fr 1fr':'1fr 1fr 1fr';
++  const extras=Array.from($('extra').children).filter(node=>!node.hidden).length;
++  $('extra').style.gridTemplateColumns='repeat('+extras+',minmax(0,1fr))';
+   $('sensitivity').textContent='灵敏度 · '+names[level];
+   $('center').textContent=centered?'重新回正':'松手回正';
+   $('center').classList.toggle('attention',!centered);
+@@ -196,7 +202,7 @@
+   if(!/^[0-9a-f]{64}$/.test(secret)){stop('连接码无效','请在 Mac 重新生成连接码，再用相机扫码。');return}
+   const peer=new WebSocket('__PAD_SOCKET__');
+   ws=peer;seq=0;tick=0;latest=performance.now();
+-  peer.onopen=()=>{if(peer===ws)peer.send('a1|'+secret+'|'+id)};
++  peer.onopen=()=>{if(peer===ws)peer.send((hasLength?'a1l|':'a1|')+secret+'|'+id)};
+   peer.onclose=()=>{if(peer===ws)disconnect()};
+   peer.onerror=()=>{if(peer===ws)disconnect()};
+   peer.onmessage=e=>{
+@@ -235,6 +241,7 @@
+ $('center').onclick=$('recenter').onclick=()=>action(8);
+ $('pause').onclick=()=>action(4);$('reset').onclick=()=>action(5);
+ $('left').onclick=()=>action(screen===0?1:screen===4&&sport===1?2:6);$('right').onclick=()=>action(screen===0?2:7);
++$('distance').onclick=()=>{if(offersLength()&&!lost)action(11)};
+ $('aux').onclick=()=>action(9);$('map').onclick=()=>action(7);$('go').onclick=()=>action(screen===4?6:3);
+ $('sensitivity').onclick=()=>{level=(level+1)%3;draw();send()};
+ // A touch in the reserved gutter never engages a control. Keep the warning
+diff --git a/Tools/Phone/analyze.py b/Tools/Phone/analyze.py
+--- a/Tools/Phone/analyze.py
++++ b/Tools/Phone/analyze.py
+@@ -50,7 +50,9 @@
+                 or any(abs(r[k]) > 1.01 for k in ("x", "y", "z"))
+                 or any(abs(r[k]) > 1 for k in ("steer", "pitch"))
+                 or not 0 <= r["screen"] <= 5 or not 0 <= r["sport"] <= 6
+-                or r["flags"] not in (1, 3, 5) or not 0 <= r["action"] <= 9
++                or r["flags"] not in (1, 3, 5) or not (0 <= r["action"] <= 9 or
++                    (r["action"] == 11 and r["screen"] == 0 and r["sport"] < 4 and r["flags"] == 1 and
++                     all(r[k] == 0 for k in ("steer","pitch","throttle","brake"))))
+                 or not .6 <= r["sensitivity"] <= 1.401):
+             raise fail
+         yield line, r
+diff --git a/Tests/Phone/Replay.swift b/Tests/Phone/Replay.swift
+--- a/Tests/Phone/Replay.swift
++++ b/Tests/Phone/Replay.swift
+@@ -36,7 +36,8 @@
+             needsCenter = expectedFlags==3 && expectedEvent != 8
+             game=InputGate(motion:motion,screen:screen,sport:sport)
+             game!.allowSwitch=motion
+-            game!.attach(at,negotiated:motion)
++            game!.routeMask=15
++            game!.attach(at,negotiated:motion,length:true)
+         }
+         let g=game!
+         require(ix==previousIndex+1 && at>=last && id>=previousConnection ,"missing rows or mixed sessions")
+@@ -44,7 +45,7 @@
+         last=at
+         if id != previousConnection {
+             g.detach()
+-            g.attach(at,negotiated:g.allowSwitch)
++            g.attach(at,negotiated:g.allowSwitch,length:true)
+             previousConnection=id
+             needsCenter=false
+         }
+diff --git a/Tests/Phone/GateCheck.swift b/Tests/Phone/GateCheck.swift
+--- a/Tests/Phone/GateCheck.swift
++++ b/Tests/Phone/GateCheck.swift
+@@ -27,7 +27,7 @@
+         }
+         for entry in [
+             "","x|1|2|3|0|0|0|0|0|100","p|1|2|3|0|0|0|0|0|100|",
+-            "p|1|2|3|0|0|0|4|0|100","p|1|2|3|0|0|0|1|11|100",
++            "p|1|2|3|0|0|0|4|0|100","p|1|2|3|0|0|0|1|12|100",
+             "p|1|2|3|0|0|0|1|8|141","p|1|2|3|0|0|0|1|8|59",
+             "p|1|2|-1|0|0|0|1|8|100","p|1|0|1|0|0|0|1|8|100",
+             "p|0|2|1|0|0|0|1|8|100","p|1|2|3|0|0|0|0|0"
+diff --git a/Tests/Phone/AppCheck.py b/Tests/Phone/AppCheck.py
+--- a/Tests/Phone/AppCheck.py
++++ b/Tests/Phone/AppCheck.py
+@@ -83,7 +83,7 @@
+         objects.append(file)
+     gate=path/"InputGate.swift"
+     gate.write_bytes(source("Tools/Phone/Mac/InputGate.swift",revision))
+-    shutil.copyfile(FIXTURE/"Replay.swift",tests/"Replay.swift")
++    (tests/"Replay.swift").write_bytes(source("Tests/Phone/Replay.swift",revision))
+     for file in [*objects,gate,path/"BridgeCheck.cs",path/"PadEvidence.cs",*sorted(tests.glob("*"))]:
+         print("Test input",file.name,hashlib.sha256(file.read_bytes()).hexdigest())
+     sys.stdout.flush()

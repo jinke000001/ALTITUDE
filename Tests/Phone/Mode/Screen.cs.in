@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+class QR {public int width=49;public static implicit operator bool(QR qr)=>qr!=null;}
+class Phone {
+    public bool Motion,Calibrated,Lost,Connected,waitingForResetRelease,nativeChannel;
+    public float SecondsToExpiry=77.3f;
+    public QR QR;
+    public string Status,Transport;
+    public void Update(int flags) {
+        /*STATUS*/
+    }
+}
+class Menu {
+    enum ScreenState {Menu,Lost,Pause,Result}
+    enum TextAnchor {MiddleLeft,MiddleRight}
+    class Skiing {public const float Extra=1.5f;public int Passed=12;}
+    class Wingsuit {public int Misses=0;}
+    class Scout {public int Misses=0;}
+    const float sh=1080,sw=1920,scale=1;
+    static class Color {public const int white=0;}
+    static class GUI {public static void DrawTexture(Rect r,QR q){}}
+    class Rect {public Rect(float x,float y,float w,float h){}}
+    static class Mathf {
+        public static float Round(float v)=>(float)Math.Round(v);
+        public static float Floor(float v)=>(float)Math.Floor(v);
+    }
+    int sport,routeIndex,tick,hitCount,resets,ScoreTicks;
+    dynamic course;
+    bool phoneActive=true,playingForTime=true,NewRecord;
+    Phone phone=new();
+    ScreenState state;
+    float trap,Score,elapsed,Penalty,oldBest,priorA,priorB,priorExit,splitA,splitB;
+    const int Flame=1,Bright=2,Ice=3,Faint=4,Paper=5,Warm=6,Ink=7;
+    int Ticks(float v)=>(int)v;
+    int Cs(float v)=>(int)v;
+    string Clock(float v)=>"00:02.33";
+    string Delta(float a,float b)=>"差值";
+    string Stamp(int v)=>v.ToString();
+    void Block(float x,float y,float w,float h,int color){}
+    int Fade(int color,float alpha)=>color;
+    void Shade(){}
+    void Mark(float x,float y){}
+    string notice="已连接";
+    float noticeLife=1;
+    List<string> labels=new();
+    List<string> buttons=new();
+    void Text(string s,float x,float y,float w,float h,int size,int c,TextAnchor a=TextAnchor.MiddleLeft,bool numbers=false,bool glow=false){labels.Add(s);}
+    void Center(string s,float y,int size,int c){labels.Add(s);}
+    void Button(float x,float y,float w,string s){
+        buttons.Add(s);labels.Add(s);
+        if(s.Length*25>w-66)Check(false,"button width "+s);
+    }
+    /*METHODS*/
+    static int count,failed;
+    void Check(bool ok,string msg){
+        count++;
+        if(ok)return;
+        failed++;
+        if(failed<9)Console.WriteLine("FAIL "+msg+" · "+string.Join(" | ",labels));
+    }
+    void Draw(string screen){
+        labels.Clear();buttons.Clear();
+        switch(screen){
+            case "menu":state=ScreenState.Menu;EnterMenu();break;
+            case "map":state=ScreenState.Menu;MapFooter();break;
+            case "result":state=ScreenState.Result;ResultCard();break;
+            case "pause":state=ScreenState.Pause;PauseCard();break;
+            case "lost":state=ScreenState.Lost;PauseCard();break;
+            case "scan":Pair();break;
+        }
+    }
+    void Run(){
+        foreach(var mode in new[]{"touch","motion","web"}) {
+            phone.Motion=mode=="motion";
+            phone.nativeChannel=mode!="web";
+            phone.Transport=phone.nativeChannel?"native":"web";
+            foreach(int id in Routes){
+                sport=id;routeIndex=Array.IndexOf(Routes,id);
+                foreach(string phase in new[]{"returned","new","calibrated","offline"}){
+                    phone.Connected=phase!="offline";
+                    phone.Lost=phase=="returned"||phase=="offline";
+                    phone.Calibrated=phase=="calibrated";
+                    phone.Update(0);
+                    foreach(var screen in new[]{"lost","menu","map","result","pause"}) {
+                        Draw(screen);
+                        string all=string.Join("|",labels);
+                        bool Has(string token)=>all.Contains(token);
+                        string context=$"{mode} {sport} {phase} {screen}";
+                        if(sport==0 && mode=="touch" && screen=="lost")Console.WriteLine(context+" "+all);
+                        if(phase=="offline"){
+                            Check(Has("重连")||Has("重新连接"),context+" no reconnect step");
+                            Check(!Has("已连接")&&!Has("请先回正"),context+" false ready status");
+                            Check(Has(mode=="web"?"按 T":"按 M"),context+" wrong recovery shortcut");
+                        } else {
+                            Check(!Has("等待手机")&&!Has("断开")&&!Has("重新连接")&&!Has("连接中断"),context+" false disconnect");
+                            if(phase!="calibrated"){
+                                Check(Has("松手回正")&&!Has("手机点重试"),context+" missing control");
+                                Check(Has("已连接"),context+" missing connection state");
+                                Check(phone.Motion==Has("横握"),context+" wrong instructions");
+                            } else {
+                                Check(!Has("等待回正")&&!Has("请先回正"),context+" stale lock");
+                                if(screen=="result")Check(Has("再来一次")&&(sport!=Ski||Has("接力骑行")),context+" retry");
+                                if(screen=="menu"||screen=="map")Check(Has("出发"),context+" start");
+                            }
+                        }
+                    }
+                }
+            }
+            phone.Connected=phone.Calibrated=phone.Lost=false;
+            phone.QR=new QR();phone.Update(8);Draw("scan");
+            var pair=string.Join("|",labels);
+            Check(pair.Contains("78 秒")&&pair.Contains("Wi-Fi")&&pair.Contains("K  返回键盘"),mode+" invitation");
+            Check(pair.Contains(phone.Motion?"未安装可按 T":"系统相机"),mode+" first contact");
+            phone.QR=null;phone.Update(32);Draw("scan");
+            Check(labels.Any(x=>x.Contains("过期"))&&!labels.Any(x=>x.Contains("秒内有效")),mode+" expiry");
+        }
+        phoneActive=false;Draw("menu");
+        Check(labels.Any(x=>x.Contains("回车")),"keyboard fallback");
+        Console.WriteLine($"Screen checks {count}, failures {failed}. Synthetic label collector. No Unity or iPhone.");
+        Environment.ExitCode=failed==0?0:2;
+    }
+    static void Main()=>new Menu().Run();
+}

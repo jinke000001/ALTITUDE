@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mkdir -p .work/Gliders/tmp .work/Gliders/stage Evidence/Gliders
+export TMPDIR="$PWD/.work/Gliders/tmp" OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+exec nice -n 17 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 2 --python-exit-code 1 -P "$PWD/Tools/Gliders/build.py" -- "$@"

@@ -1,0 +1,44 @@
+diff --git a/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift b/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift
+--- a/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift
++++ b/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift
+@@ -32,6 +32,9 @@
+     @Published var gripHint: String?
+     private var advice = GripAdvice()
+     private var lastValidMotion = -Double.infinity
++    // Callbacks already queued on the main thread may arrive after stop.
++    // Scope both the startup warning and sensor samples to one activation.
++    private var motionGeneration: UInt = 0
+     @Published var level = 1
+     @Published var showDisconnect = false
+     let session = MotionSession()
+@@ -84,16 +87,20 @@
+ 
+     func startMotion() {
+         guard !manager.isDeviceMotionActive else { return }
++        motionGeneration &+= 1
++        let generation = motionGeneration
+         lastValidMotion = -Double.infinity
+         motionHint = "正在读取动作数据"
+         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+-            guard let self, self.phase == .online && !self.lastValidMotion.isFinite else { return }
++            guard let self, self.motionGeneration == generation,
++                  self.phase == .online, self.display.motion, !self.lastValidMotion.isFinite else { return }
+             self.motionHint = "未收到动作数据，请检查动作权限"
+         }
+         UIApplication.shared.isIdleTimerDisabled = true
+         manager.deviceMotionUpdateInterval = 1.0 / 60.0
+         manager.startDeviceMotionUpdates(using:.xArbitraryZVertical,to:.main) { [weak self] reading, error in
+-            guard let self, self.phase == .online, self.display.motion else { return }
++            guard let self, self.motionGeneration == generation,
++                  self.phase == .online, self.display.motion else { return }
+             if error != nil {
+                 if self.display.dual {
+                     self.stopMotion()
+@@ -118,6 +125,7 @@
+     }
+ 
+     func stopMotion() {
++        motionGeneration &+= 1
+         manager.stopDeviceMotionUpdates()
+         lastValidMotion = -Double.infinity
+         motionHint = nil

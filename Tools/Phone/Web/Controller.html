@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0c1116">
+<title>折云山 · 触控手柄</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1116;--plate:#171f26;--edge:#2e3a44;--soft:#8ea3b0;--fg:#f2f0e8;--brand:#ef5f28;--brand2:#c84114;--ok:#8de0be;--gap:clamp(7px,2dvh,14px)}
+*{box-sizing:border-box;touch-action:none;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;-webkit-user-drag:none;-webkit-tap-highlight-color:transparent}
+::selection{background:transparent;color:inherit}
+html,body{position:fixed;inset:0;height:100%;width:100%;margin:0;overscroll-behavior:none;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:radial-gradient(ellipse at 50% 0%,#152029,#0b1015 70%);color:var(--fg);font:15px -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif}
+[hidden]{display:none!important}
+body{height:100dvh;padding:max(8px,env(safe-area-inset-top,0px)) max(24px,calc(env(safe-area-inset-right,0px) + 8px)) max(16px,calc(env(safe-area-inset-bottom,0px) + 7px)) max(24px,calc(env(safe-area-inset-left,0px) + 8px));display:grid;grid-template-rows:auto minmax(0,1fr);gap:var(--gap)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:22px;white-space:nowrap;pointer-events:none}
+button *,.pedal *{pointer-events:none}
+.brand{font:800 14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:2.4px;display:flex;align-items:center;gap:9px}
+.brand:before{content:"";display:block;width:9px;height:14px;background:var(--brand);transform:skew(-22deg)}
+#route{font-weight:600;font-size:13px;color:#c3d3dc;flex:1;overflow:hidden;text-overflow:ellipsis}
+#connection{display:flex;align-items:center;gap:6px;color:var(--ok);font-size:12px}
+#connection:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#connection.wait{color:#ffb875}
+button{border:1px solid var(--edge);border-radius:16px;background:var(--plate);color:var(--fg);font:inherit;font-size:clamp(13px,4dvh,18px);font-weight:650;outline:0;padding:6px;min-width:0;min-height:0}
+button:active:not(:disabled),button.held{background:#2a3742;border-color:#7ea3b0}
+button.primary{background:var(--brand);border-color:#ff7e49;color:#1e0f07}
+button.primary:active:not(:disabled),button.primary.held{background:#ff9c69;border-color:#ffd0b3}
+button.secondary{color:var(--ok)}
+button.secondary.attention{background:var(--brand);border-color:#ff7e49;color:#1e0f07}
+button:disabled,button.primary:disabled{opacity:1;color:var(--soft);background:var(--bg);border-color:var(--edge)}
+small{display:block;font-weight:500;font-size:clamp(11px,3.2dvh,13px);color:var(--soft);line-height:1.35}
+#sheet,#play,#notice{min-height:0}
+#sheet{display:grid;gap:var(--gap);grid-template-rows:minmax(0,1fr) minmax(44px,17%) minmax(45px,19%)}
+#select{min-height:0;display:grid;grid-template-columns:20% minmax(0,1fr) 20%;gap:var(--gap)}
+#select>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#select b{font-size:clamp(20px,7dvh,39px);font-weight:450;line-height:1}
+#summary{border-radius:17px;border:1px solid #2d3e49;position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 79% 68%,#3e555e 0,#1b2c35 48%,#111c23 82%);padding:10px 20px;display:flex;flex-direction:column;justify-content:center}
+#summary svg{position:absolute;inset:auto 0 0;width:100%;z-index:-1;opacity:.8}
+#summary:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,#0f1a22ee 4%,#0f1a2270 44%,transparent 80%)}
+#stage{font-size:12px;color:#ffc6a0;letter-spacing:1.4px;font-weight:600}
+h1{font-size:clamp(22px,8dvh,40px);margin:4px 0 1px;line-height:1.2}
+#hint{color:var(--fg);font-weight:500;font-size:clamp(12px,3.8dvh,16px)}
+#extra,#decision{display:grid;gap:var(--gap);grid-template-columns:repeat(3,minmax(0,1fr))}
+#decision{grid-template-columns:1fr 1.25fr}
+#notice{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center}
+#notice h1{font-size:25px;max-width:75vw}
+#notice p{text-wrap:balance;margin:0;color:#b2c7d1;line-height:1.7;max-width:80vw}
+#notice button{min-height:48px;min-width:160px}
+
+/* Play layout: Left full-height precision dial joystick | Center slim utility | Right ergonomic dual pedals */
+#play{display:grid;grid-template-columns:minmax(0,45fr) minmax(88px,16fr) minmax(0,39fr);gap:var(--gap);align-items:stretch}
+#stick{position:relative;overflow:hidden;border-radius:26px;border:1px solid #253039;background:radial-gradient(circle at 50% 50%,#171e24 0%,#10151a 68%,#0c1014 100%);box-shadow:inset 0 1px 0 #ffffff10,inset 0 -10px 24px #00000055;display:flex;align-items:center;justify-content:center}
+#stick *{pointer-events:none}
+#dial{position:absolute;left:50%;top:46%;width:min(84%,84cqmin);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 50% 42%,#24292e 0%,#15181c 62%,#0c0e11 100%);box-shadow:0 10px 28px #000000aa,0 0 0 1.5px #384047,inset 0 2px 3px #ffffff1f,inset 0 -4px 10px #000000bb;transition:left .14s cubic-bezier(.22,1,.36,1),top .14s cubic-bezier(.22,1,.36,1)}
+#stick.held #dial{transition:none;box-shadow:0 10px 30px #000000cc,0 0 0 1.5px #ef5f2866,inset 0 2px 3px #ffffff26,inset 0 -4px 10px #000000cc}
+#dial svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#well{position:absolute;inset:15.5%;border-radius:50%;background:radial-gradient(circle at 50% 55%,#1b1f23 0%,#121518 60%,#080a0c 100%);box-shadow:inset 0 10px 24px #000000e0,inset 0 -2px 6px #ffffff14,0 1px 0 #ffffff12}
+#nub{position:absolute;left:50%;top:50%;width:43%;height:43%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 38% 30%,#ff874d 0%,#ef5f28 48%,#c94013 94%);box-shadow:0 8px 18px #000000c8,0 2px 5px #000000aa,inset 0 2px 4px #ffb38a99,inset 0 -5px 10px #8f2606aa;transition:transform .14s cubic-bezier(.22,1,.36,1)}
+#nub:before{content:"";position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle at 55% 65%,#f46c35 0%,#da4a18 76%,#b9360c 100%);box-shadow:inset 0 3px 7px #86240799,inset 0 -2px 4px #ff9a6866}
+#nub .dots{position:absolute;left:50%;top:50%;width:34%;height:34%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(3,1fr);gap:15%;align-items:center;justify-items:center}
+#nub .dots span{width:100%;aspect-ratio:1;border-radius:50%;background:#962c0b;box-shadow:inset 0 1px 2px #511303cc,0 1px 0 #ff9a6866}
+#stick.held #nub{transition:none;box-shadow:0 12px 24px #000000dd,0 0 18px #ef5f2855,inset 0 2px 5px #ffd0b3aa,inset 0 -4px 8px #8f2606aa}
+#stickMeta{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:6px;pointer-events:none;transition:opacity .12s;max-width:94%}
+#stickTitle,#stickHelp{padding:0;background:transparent;text-align:center;white-space:nowrap}
+#stickTitle{font-size:clamp(10px,2.9dvh,12px);font-weight:700;color:#cfd9e0;letter-spacing:.4px}
+#stickHelp{font-size:clamp(10px,2.7dvh,12px);color:#7f93a1}
+#stick.held #stickMeta{opacity:0}
+#dial .dir-h{fill:#f3f4f6}
+#dial .dir-v{fill:#f3f4f6;transition:opacity .15s}
+#stick.steer-focus #dial .dir-v{opacity:.35}
+#dial .dir-d{fill:#6a747d;opacity:.75}
+#stick.steer-focus #dial .dir-d{opacity:.28}
+#dialArc{fill:none;stroke:#ff7a3d;stroke-width:3.5;stroke-linecap:round;opacity:0;transition:opacity .12s}
+#stick.held #dialArc{opacity:.95}
+
+/* Center utility column */
+#trim{display:grid;grid-template-rows:minmax(0,1fr) repeat(3,minmax(42px,20%));gap:var(--gap)}
+#trim.lab{grid-template-rows:minmax(0,1fr) repeat(2,minmax(42px,22%))}
+#trim small{align-self:center;text-align:center;line-height:1.25;color:var(--soft)}
+#trim small.caution{color:#ffbd91;font-weight:650}
+#trim button{background:#151c22;border-color:#2b3640;font-size:clamp(12px,3.6dvh,16px)}
+
+/* Right ergonomic thumb-arc dual pedals: inner Brake + outer Gas */
+#pedals{display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);gap:clamp(8px,2.2vw,14px);align-items:end;padding-top:clamp(0px,6dvh,38px)}
+.pedal{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;border-radius:22px;transition:transform .07s ease,box-shadow .08s ease}
+.pedal strong{font-size:clamp(19px,5.8dvh,30px);font-weight:750;letter-spacing:1px}
+.pedal i{width:44%;height:8px;border-radius:4px;display:block;opacity:.55}
+.pedal:before{content:"";position:absolute;top:10px;left:22%;right:22%;height:4px;border-radius:99px;opacity:.85}
+#brake{height:68%;min-height:64px;background:linear-gradient(168deg,#2a3138 0%,#1b2127 58%,#13181d 100%);color:#f2f0e8;border:1px solid #45505b;box-shadow:0 8px 20px #00000080,inset 0 1px 0 #ffffff1f}
+#brake:before{background:#e14531}
+#brake i{background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 10px)}
+#brake.held{transform:translateY(2px) scale(.985);background:linear-gradient(168deg,#d9422c 0%,#a82719 100%);border-color:#ff9c8a;box-shadow:0 2px 14px #e1453177,inset 0 0 0 2.5px #ffd0c4}
+#gas{height:82%;min-height:72px;background:linear-gradient(162deg,#f7793d 0%,#e55622 54%,#b83810 100%);color:#1d0d05;border:1px solid #ff9d69;box-shadow:0 10px 24px #00000088,inset 0 1px 0 #ffd1b588}
+#gas:before{background:#23110855}
+#gas i{background:repeating-linear-gradient(112deg,currentColor 0 4px,transparent 4px 8px)}
+#gas.held{transform:translateY(2px) scale(.985);background:linear-gradient(162deg,#ffab78 0%,#ff7b3b 100%);border-color:#ffe3cf;box-shadow:0 2px 18px #ff7a3d88,inset 0 0 0 3px #ffece0}
+
+#portrait{display:none}
+@media(max-height:315px){:root{--gap:5px}body{padding-top:max(5px,env(safe-area-inset-top,0px))}.pedal{gap:3px;border-radius:16px}#pedals{padding-top:2px}#brake{height:82%;min-height:52px}#gas{height:96%;min-height:56px}#summary{padding:5px 12px}button{border-radius:12px}#sheet{grid-template-rows:minmax(0,1fr) 43px 44px}#select{grid-template-columns:18% minmax(0,1fr) 18%}#stage{font-size:11px}h1{margin-top:1px}#dial{width:min(94%,176px)}}
+@media(max-height:245px){.pedal i,.pedal:before{display:none}header{min-height:18px}#brake,#gas{height:100%;min-height:46px}#dial{width:min(92%,150px)}}
+@media(orientation:portrait){#portrait{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:var(--bg);text-align:center;padding:34px;gap:22px}#portrait p{line-height:1.6;color:var(--soft);margin:0}#portrait .phone{width:104px;height:56px;border:3px solid var(--brand);border-radius:13px;transform:rotate(-14deg);display:flex;align-items:center;justify-content:space-between;padding:9px}#portrait .phone:before,#portrait .phone:after{content:"";width:22px;height:22px;border-radius:50%;background:var(--brand)}#portrait .phone:after{width:26px;height:18px;border-radius:6px;background:#7ab1b5}#portrait strong{font-size:23px}}
+</style>
+</head>
+<body>
+<header><div class="brand">ALTITUDE</div><span id="route">折云山</span><span id="connection" class="wait">正在连接</span></header>
+<section id="notice"><h1 id="message">连接到 Mac</h1><p id="detail">请让两台设备加入同一个可信 Wi-Fi。</p><button id="again" hidden>再次连接</button></section>
+<section id="sheet" hidden>
+  <div id="select">
+    <button id="left"><b>‹</b><span>上一项</span></button>
+    <div id="summary">
+      <svg viewBox="0 0 390 145" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+        <circle cx="307" cy="54" r="25" fill="#fd975f"/>
+        <path fill="#9bb4b6" d="M0 136L80 68L134 89L190 48L205 55L250 12L293 68L344 36L390 73V145H0Z"/>
+        <path fill="#33505b" d="M0 137L90 88L123 103L190 48L173 76L190 68L191 78L225 49L225 65L252 27L249 50L261 40L279 68L292 73L342 43L388 91L390 145H0Z"/>
+        <path fill="#102832" d="M0 93L80 84L117 124L219 87L253 110L303 79L333 98L390 64V145H0Z"/>
+        <path fill="#071e25" d="M0 124L90 110L211 129L227 115L283 133L329 113L390 104V145H0Z"/>
+        <g stroke="#f79052" fill="none" stroke-width="2"><path d="M211 112H344M235 127Q278 94 320 127M264 112v3M246 112v8M292 112v3M308 112v8"/></g>
+      </svg>
+      <div id="stage">选择运动</div><h1 id="title">回声公路</h1><span id="hint"></span>
+    </div>
+    <button id="right"><b>›</b><span>下一项</span></button>
+  </div>
+  <div id="extra">
+    <button id="aux">计时 / 自由</button><button id="distance" class="secondary" hidden>短线 / 全程</button><button id="map" class="secondary">山图</button><button id="sensitivity">灵敏度 · 标准</button>
+  </div>
+  <div id="decision"><button id="center" class="secondary">回正</button><button id="go" class="primary">出发</button></div>
+</section>
+<section id="play" hidden>
+  <div id="stick">
+    <div id="dial">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="95" fill="none" stroke="#ffffff14" stroke-width="1"/>
+        <g id="ticks" stroke="#85919c" stroke-linecap="round"></g>
+        <path id="dialArc" d=""/>
+        <polygon class="dir-v" points="100,6 94,17 106,17"/>
+        <polygon class="dir-v" points="100,194 94,183 106,183"/>
+        <polygon class="dir-h" points="6,100 17,94 17,106"/>
+        <polygon class="dir-h" points="194,100 183,94 183,106"/>
+        <polygon class="dir-d" points="33.5,33.5 44,36 36,44"/>
+        <polygon class="dir-d" points="166.5,33.5 164,44 156,36"/>
+        <polygon class="dir-d" points="33.5,166.5 36,156 44,164"/>
+        <polygon class="dir-d" points="166.5,166.5 156,164 164,156"/>
+      </svg>
+      <div id="well"></div>
+      <div id="nub"><div class="dots"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+    </div>
+    <div id="stickMeta"><strong id="stickTitle">左手转向</strong><small id="stickHelp">松手回中</small></div>
+  </div>
+  <div id="trim"><small id="guide" aria-live="polite">触控模式</small><button id="pause">暂停</button><button id="reset">回到路上</button><button id="recenter" class="secondary">回正</button></div>
+  <div id="pedals">
+    <button class="pedal" id="brake"><strong>刹车</strong><i></i></button>
+    <button class="pedal" id="gas"><strong>油门</strong><i></i></button>
+  </div>
+</section>
+<section id="portrait" hidden><div class="brand">ALTITUDE</div><div class="phone"></div><strong id="turn">横过来，双手握住</strong><p id="portraitHelp">若画面没有旋转，请检查竖屏锁定。<br>这是触控手柄，无需动作权限。</p></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+// Generate 60 machined dial tick marks around the joystick bezel.
+(function buildTicks(){
+  const g=$('ticks'), ns='http://www.w3.org/2000/svg';
+  for(let i=0;i<60;i++){
+    if(i%15===0)continue;
+    const rad=i*Math.PI/30, major=i%5===0;
+    const r0=major?83:87, r1=92;
+    const ln=document.createElementNS(ns,'line');
+    ln.setAttribute('x1',(100+r0*Math.sin(rad)).toFixed(2));
+    ln.setAttribute('y1',(100-r0*Math.cos(rad)).toFixed(2));
+    ln.setAttribute('x2',(100+r1*Math.sin(rad)).toFixed(2));
+    ln.setAttribute('y2',(100-r1*Math.cos(rad)).toFixed(2));
+    ln.setAttribute('stroke-width',major?'1.5':'0.9');
+    ln.setAttribute('opacity',major?'0.52':'0.26');
+    g.appendChild(ln);
+  }
+})();
+const sports=[
+ ['雨夜拉力','回声公路','刹车','油门','左手摇杆转向','松手回中 · 右手刹/油'],
+ ['高山滑雪','雪碗回转','刹车','收身','左右换刃','上推压刃 · 下拉减速'],
+ ['山地车速降','金松木道','减速','压车','左手摇杆转向','坡顶松开压车键起跳'],
+ ['峡谷轻型机','逆流','减速','加速','左右滚转','下拉抬头 · 上推俯冲'],
+ ['翼装飞行','穿石门','减速','开伞','左右转向','下拉抬头 · 上推俯冲'],
+ ['校准','双轴练习','左键','右键','摇杆双轴测试','下拉抬头 · 上推俯冲'],
+ ['驾驶练习','试车场','刹车','油门','左手摇杆转向','松手回中 · 右手刹/油']
+];
+const levels=[80,100,125], names=['稳健','标准','敏捷'];
+const HEX64=/^[0-9a-f]{64}$/, HEX32=/^[0-9a-f]{32}$/;
+function storeGet(k){try{return sessionStorage.getItem(k)||''}catch{return ''}}
+function storeSet(k,v){try{sessionStorage.setItem(k,v)}catch{}}
+function storeClear(){try{sessionStorage.removeItem('alt_pad_s');sessionStorage.removeItem('alt_pad_i')}catch{}}
+const secret=location.hash.slice(1);
+const activeSecret=HEX64.test(secret)?secret:(HEX64.test(storeGet('alt_pad_s'))?storeGet('alt_pad_s'):'');
+if(HEX64.test(activeSecret))storeSet('alt_pad_s',activeSecret);
+try {history.replaceState(null,'',location.pathname)} catch {}
+const savedId=storeGet('alt_pad_i');
+const id=HEX32.test(savedId)?savedId:Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+if(HEX64.test(activeSecret))storeSet('alt_pad_i',id);
+let ws=null,tick=0,seq=0,latest=0,attempt=0,retry=null,standby=false,expired=false,wakeLock=null,zeroGuard=null;
+let contactAt=performance.now();
+let screen=-1,sport=-1,centered=false,lost=false,issue=0,level=1,seen=false;
+let x=0,y=0,gas=0,brake=0,stick=null,gasId=null,brakeId=null;
+const landscape=()=>innerWidth>innerHeight;
+function keepAwake(){
+  if(document.hidden||standby||expired||wakeLock||!navigator.wakeLock)return;
+  navigator.wakeLock.request('screen').then(l=>{
+    wakeLock=l;
+    l.addEventListener('release',()=>{if(wakeLock===l)wakeLock=null});
+  }).catch(()=>{});
+}
+function releaseAwake(){
+  const l=wakeLock;wakeLock=null;
+  if(l)l.release().catch(()=>{});
+}
+function notice(title,detail,reconnect=false) {
+  $('play').hidden=$('sheet').hidden=true;
+  $('portrait').hidden=true;
+  $('notice').hidden=false;
+  $('message').textContent=title; $('detail').textContent=detail;
+  $('again').hidden=!reconnect;
+  $('connection').className='wait'; $('connection').textContent=expired?'未连接':'等待连接';
+  $('turn').textContent=title; $('portraitHelp').textContent=detail;
+}
+const routeMask=Number('__PAD_LENGTH__');
+const reportsRoute=Number('__PAD_ROUTE__')===1;
+let reportedRoute=0;
+const lines=[
+  ['望桥台 → 白石村','东山口 → 白石村','1.79 km','14.56 km'],
+  ['北坡雪碗 → 雪鞍站','北脊风口 → 雪鞍站','1.15 km','6.41 km'],
+  ['雪鞍站 → 西桥头','雪鞍站 → 西桥头','0.90 km','4.00 km'],
+  ['回青湖 → 冰川谷口','回青湖 → 冰川源头','2.31 km','17.14 km'],
+  ['石门崖 → 湖西草甸','石门崖 → 湖西草甸']
+];
+const hasLength=Number.isInteger(routeMask)&&routeMask>0&&routeMask<=31;
+function offersLength(){return hasLength&&screen===0&&sport>=0&&sport<5&&(routeMask&(1<<sport))!==0}
+function sizeDial(){
+  const el=$('stick'), dial=$('dial');
+  if(!el||!dial||$('play').hidden)return;
+  const r=el.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  const d=Math.max(114,Math.min(252,Math.min(r.width*0.88,(r.height-24)*0.90)));
+  dial.style.width=d+'px';
+  dial.style.height=d+'px';
+}
+function resetDialVisual(){
+  const dial=$('dial'), nub=$('nub');
+  dial.style.left='50%'; dial.style.top='46%';
+  nub.style.transform='translate(-50%,-50%)';
+  $('dialArc').setAttribute('d','');
+}
+function draw(){
+  const v=sports[sport];
+  if(!v||!tick)return;
+  $('notice').hidden=true;
+  $('portrait').hidden=false;
+  const inPlay=(screen===1||screen===2)&&centered&&!lost;
+  $('play').hidden=!inPlay;$('sheet').hidden=inPlay;
+  if(inPlay){sizeDial();if(!stick)resetDialVisual();}
+  $('connection').className=centered?'':'wait';
+  $('connection').textContent=centered?'触控已连接 · 已回正':'触控已连接 · 请回正';
+  const full=reportedRoute===2;
+  const line=reportedRoute?lines[sport]:null;
+  const name=full&&sport===2?'西坡环线':
+    line&&sport===4?(full?'双岸归航':'双石门'):v[1];
+  $('route').textContent=v[0]+'  /  '+(!line&&offersLength()?'看 Mac 确认线路':name);
+  $('turn').textContent='触控已连接，横握手机';
+  $('portraitHelp').textContent='画面不转时，在控制中心检查「竖排方向锁定」。想用体感，请在 Mac 按 M，用手柄 App 扫码。';
+  $('brake').firstElementChild.textContent=v[2];$('gas').firstElementChild.textContent=v[3];
+  $('stickTitle').textContent=v[4];$('stickHelp').textContent=v[5];
+  $('stick').classList.toggle('steer-focus',sport===0||sport===6);
+  guide(false);
+  $('trim').classList.toggle('lab',sport===5);
+  $('reset').hidden=sport===5;
+  $('reset').disabled=screen===1;
+  $('reset').textContent=screen===1?'准备出发':['回到路上','回到雪道','回到赛道','复飞','重置位置','重置位置','回到路上'][sport];
+  const menu=screen===0, end=screen===4, relay=end&&sport===1;
+  $('title').textContent=menu&&line?line[full?1:0]:name;
+  const km=line?.[full?3:2];
+  const selection=line?(full?'全程':'短线')+(km?' · '+km:''):'选择运动';
+  $('stage').textContent=lost?'连接已恢复':menu?selection:end?'已完赛':'已暂停';
+  if(issue===1)$('hint').textContent='先松开所有按键';
+  else if(!centered)$('hint').textContent=menu&&!lost?'选好运动，点「松手回正」':'松开手指后，点回正';
+  else $('hint').textContent=menu?v[4]+' · '+v[5]:relay?'雪鞍站换车 · 金松木道':end?'回看成绩，再跑一次':'确认准备好再继续';
+  $('left').firstElementChild.textContent=menu?'‹':relay?'↗':'↻';
+  $('left').lastElementChild.textContent=menu?'上一项':relay?'接力骑行':'重试';
+  $('right').firstElementChild.textContent=menu?'›':'⌂';
+  $('right').lastElementChild.textContent=menu?'下一项':'山图';
+  $('left').disabled=!menu&&!centered;
+  $('aux').hidden=!menu||sport>=5;
+  $('distance').hidden=!offersLength();
+  $('distance').disabled=lost;
+  $('map').hidden=!menu;
+  $('left').classList.toggle('secondary',relay);
+  const extras=Array.from($('extra').children).filter(node=>!node.hidden).length;
+  $('extra').style.gridTemplateColumns='repeat('+extras+',minmax(0,1fr))';
+  $('sensitivity').textContent='灵敏度 · '+names[level];
+  $('center').textContent=centered?'重新回正':'松手回正';
+  $('center').classList.toggle('attention',!centered);
+  $('go').disabled=!centered;
+  if($('go').disabled)$('go').textContent=menu?'回正后出发':end?'回正后重试':'回正后继续';
+  else $('go').textContent=menu?'出发':end?'再来一次':'继续';
+}
+function send(action=0){
+  if(!ws||ws.readyState!==1||!tick||(!landscape()&&action!==10)||document.hidden&&action!==10)return;
+  if(ws.bufferedAmount>2048){disconnect();return}
+  ws.send(['p',tick,++seq,Math.floor(performance.now()*1000),x.toFixed(4),y.toFixed(4),0,gas+brake,action,levels[level]].join('|'));
+}
+function neutral(){
+  x=y=gas=brake=0;stick=gasId=brakeId=null;
+  for(const id of ['stick','gas','brake'])$(id).classList.remove('held');
+  resetDialVisual();
+}
+function tooLate(){
+  if(performance.now()-contactAt<120000)return false;
+  stop('连接码已过期','在 Mac 按 T，用 iPhone 系统相机扫新码。');
+  return true;
+}
+function disconnect(){
+  neutral();tick=0;centered=false;
+  const peer=ws;ws=null;
+  if(peer)peer.close();
+  if(standby||expired||tooLate())return;
+  const retryHelp=seen?'还没连上时，在 Mac 按 T，用系统相机扫新码。':'请允许「本地网络」权限并确认同一可信 Wi-Fi，点「再次连接」，或在 Mac 按 T 扫新码。';
+  const detail=seen?'已清空输入。连回后请松手回正。':'请确认同一可信 Wi-Fi；如系统弹出本地网络权限请点允许。';
+  notice(seen?'正在重新连接':'正在连接',attempt>=2?retryHelp:detail,attempt>=2);
+  clearTimeout(retry);retry=setTimeout(connect,Math.min(1200,180*Math.max(attempt++,1)));
+}
+function stop(title,detail){
+  expired=true;storeClear();releaseAwake();clearTimeout(retry);disconnect();notice(title,detail);
+}
+function connect(){
+  if(expired||tooLate())return;
+  if(document.hidden){standby=true;return}
+  if(standby)return;
+  clearTimeout(retry);
+  if(!HEX64.test(activeSecret)){stop('连接码无效','在 Mac 按 T，用 iPhone 系统相机扫新码。体感请按 M，用手柄 App 扫码。');return}
+  let peer;
+  try {peer=new WebSocket('__PAD_SOCKET__')}
+  catch {
+    stop('网页无法连接','请返回，勿跳过安全警告。Mac 按 M 用手柄，或按 K 用键盘。');
+    return;
+  }
+  ws=peer;seq=0;tick=0;latest=performance.now();
+  peer.onopen=()=>{if(peer===ws)peer.send((reportsRoute?'a1r|':hasLength&&routeMask>=16?'a1w|':hasLength?'a1l|':'a1|')+activeSecret+'|'+id)};
+  peer.onclose=()=>{if(peer===ws)disconnect()};
+  peer.onerror=()=>{if(peer===ws)disconnect()};
+  peer.onmessage=e=>{
+    if(ws!==peer)return;
+    if(e.data==='wait'){disconnect();return}
+    if(['busy','expired','invalid'].includes(e.data)){stop('本次连接码已使用或失效','在 Mac 按 T，用 iPhone 系统相机扫新码。');return}
+    const f=e.data.split('|'); if(f.length!==(reportsRoute?10:9)||f[0]!=='h')return;
+    const [n,s,r,c,l,,,p,a=0]=f.slice(1).map(Number);
+    if(!sports[r]||n<=tick)return;
+    if(reportsRoute&&((r<5?a!==1&&a!==2:a!==0)||(a===2&&!(routeMask&(1<<r)))))return;
+    const moved=s!==screen||r!==sport;
+    const changed=!tick||moved||centered!==!!c||lost!==!!l||issue!==p||a!==reportedRoute;
+    reportedRoute=a;
+    if((moved&&!(screen===1&&s===2&&sport===r))||!c||l)neutral();
+    screen=s;sport=r;centered=!!c;lost=!!l;issue=p;tick=n;latest=performance.now();contactAt=latest;seen=true;attempt=0;
+    keepAwake();
+    if(changed)draw();
+    if(!landscape()&&centered&&(screen===1||screen===2)){send(10);disconnect();return}
+    if(!landscape()){
+      peer.send(['p',tick,++seq,Math.floor(performance.now()*1000),0,0,0,0,0,levels[level]].join('|'));
+    }else send();
+  };
+}
+function suspend(){
+  if(standby)return;
+  standby=true;releaseAwake();clearTimeout(retry);neutral();send(10);disconnect();
+}
+function resume(){
+  if(document.hidden||expired)return;
+  if(standby){standby=false;connect();return}
+  if(!ws)connect();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else resume()});
+addEventListener('pagehide',suspend);addEventListener('pageshow',resume);
+// On iOS Chrome/Safari, initial cold-start camera handoff or the Local Network prompt can fire
+// window.blur before the first connection finishes without reliably firing focus afterward.
+// Only suspend on blur once connected; during initial handshake let visibilitychange control standby.
+addEventListener('blur',()=>{if(seen)suspend()});
+addEventListener('focus',resume);
+addEventListener('online',()=>{if(!document.hidden&&!expired&&!ws){standby=false;attempt=0;connect()}});
+function syncViewport(){
+  sizeDial();
+  if(window.scrollX||window.scrollY)window.scrollTo(0,0);
+  if(!landscape()&&(screen===1||screen===2)&&centered){neutral();send(10);disconnect()}
+}
+addEventListener('resize',()=>{syncViewport();requestAnimationFrame(sizeDial);setTimeout(sizeDial,140)});
+addEventListener('orientationchange',()=>{setTimeout(syncViewport,80);setTimeout(sizeDial,260)});
+if(window.visualViewport){
+  visualViewport.addEventListener('resize',syncViewport);
+  visualViewport.addEventListener('scroll',()=>{if(window.scrollX||window.scrollY)window.scrollTo(0,0)});
+}
+
+// 5-layer iOS Chrome / Safari anti-magnifier, anti-callout, anti-pinch-zoom shield.
+for(const ev of ['gesturestart','gesturechange','gestureend','contextmenu','selectstart','dragstart','dblclick'])
+  document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener('selectionchange',()=>{
+  try{const s=getSelection();if(s&&s.rangeCount)s.removeAllRanges()}catch{}
+});
+// Prevent rubber-band scrolling, pull-to-refresh, and multi-finger zoom everywhere on the pad.
+document.addEventListener('touchmove',e=>e.preventDefault(),{capture:true,passive:false});
+document.addEventListener('touchstart',e=>{
+  clearTimeout(zeroGuard);
+  if(e.touches.length>1){e.preventDefault();return}
+  const t=e.target;
+  if(!t||!t.closest||!t.closest('button'))e.preventDefault();
+},{capture:true,passive:false});
+function clearStuckTouches(e){
+  clearTimeout(zeroGuard);
+  if(!e.touches||e.touches.length===0){
+    if(e.type==='touchcancel'){neutral();send();return}
+    zeroGuard=setTimeout(()=>{
+      if(stick||gasId!==null||brakeId!==null){neutral();send()}
+    },36);
+  }
+}
+window.addEventListener('touchend',clearStuckTouches,{passive:true});
+window.addEventListener('touchcancel',clearStuckTouches,{passive:true});
+
+// Zero-delay touch tap helper for menu & utility buttons: prevents iOS Chrome's long-press
+// magnifier loupe and double-tap zoom even on <button> elements while staying 100% compatible
+// with mouse clicks, Playwright .tap(), and WebKit .click().
+function bindTap(el,fn){
+  let activeId=null, lastTouchTap=-1e9;
+  el.addEventListener('touchstart',e=>{
+    e.preventDefault();
+    if(el.disabled||activeId!==null||!e.changedTouches.length)return;
+    activeId=e.changedTouches[0].identifier;
+    el.classList.add('held');
+  },{passive:false});
+  el.addEventListener('touchend',e=>{
+    if(activeId===null)return;
+    const t=Array.from(e.changedTouches).find(c=>c.identifier===activeId);
+    if(!t)return;
+    activeId=null;
+    el.classList.remove('held');
+    e.preventDefault();
+    const r=el.getBoundingClientRect();
+    if(!el.disabled&&t.clientX>=r.left-10&&t.clientX<=r.right+10&&t.clientY>=r.top-10&&t.clientY<=r.bottom+10){
+      lastTouchTap=performance.now();
+      fn();
+    }
+  },{passive:false});
+  el.addEventListener('touchcancel',()=>{activeId=null;el.classList.remove('held')});
+  el.addEventListener('click',()=>{
+    if(el.disabled||performance.now()-lastTouchTap<450)return;
+    fn();
+  });
+}
+bindTap($('again'),()=>{if(expired)return;standby=false;attempt=0;clearTimeout(retry);connect()});
+function action(n){if(standby||!tick)return;send(n)}
+bindTap($('center'),()=>action(8));bindTap($('recenter'),()=>action(8));
+bindTap($('pause'),()=>action(4));bindTap($('reset'),()=>action(5));
+bindTap($('left'),()=>action(screen===0?1:screen===4&&sport===1?2:6));
+bindTap($('right'),()=>action(screen===0?2:7));
+bindTap($('distance'),()=>{if(offersLength()&&!lost)action(11)});
+bindTap($('aux'),()=>action(9));bindTap($('map'),()=>action(7));
+bindTap($('go'),()=>action(screen===4?6:3));
+bindTap($('sensitivity'),()=>{level=(level+1)%3;draw();send()});
+let warning;
+function guide(outside){
+  clearTimeout(warning);
+  $('guide').classList.toggle('caution',outside);
+  $('guide').textContent=outside?'请点按键内侧':'触控 · '+names[level];
+  if(outside)warning=setTimeout(()=>guide(false),1300);
+}
+document.addEventListener('pointerdown',e=>{
+  if($('play').hidden||!landscape())return;
+  const r=$('play').getBoundingClientRect();
+  const outside=e.clientX<r.left||e.clientX>r.right||e.clientY>r.bottom;
+  if(outside||$('guide').classList.contains('caution'))guide(outside);
+},{capture:true,passive:true});
+
+// Update the floating hardware dial position, clamped orange thumb cap, and glowing direction arc.
+function updateDialArc(dx,dy,mag){
+  const arc=$('dialArc');
+  if(mag<.04){arc.setAttribute('d','');return}
+  const ang=Math.atan2(dy,dx);
+  const half=0.14+0.46*mag;
+  const r=94.5;
+  const a0=ang-half, a1=ang+half;
+  const x0=(100+r*Math.cos(a0)).toFixed(2), y0=(100+r*Math.sin(a0)).toFixed(2);
+  const x1=(100+r*Math.cos(a1)).toFixed(2), y1=(100+r*Math.sin(a1)).toFixed(2);
+  arc.setAttribute('d',`M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`);
+}
+function release(token){
+  if((!stick||stick.id!==token)&&gasId!==token&&brakeId!==token)return;
+  if(stick&&stick.id===token){stick=null;x=y=0;$('stick').classList.remove('held');resetDialVisual();}
+  if(gasId===token){gasId=null;gas=0;$('gas').classList.remove('held')}
+  if(brakeId===token){brakeId=null;brake=0;$('brake').classList.remove('held')}
+  send();
+}
+for (const tag of ['gas','brake','stick']) {
+ const el=$(tag);
+ // Explicitly preventDefault on touchstart/touchmove on the 3 held gameplay surfaces so
+ // iOS Chrome / Safari NEVER activates the long-press magnifier loupe or window zoom.
+ el.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+ el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+ el.addEventListener('pointerdown',e=>{
+   if(!tick||$('play').hidden||e.button!==0)return;
+   e.preventDefault();
+   if(tag==='gas'){if(gasId!==null)return;gasId=e.pointerId;gas=1}
+   if(tag==='brake'){if(brakeId!==null)return;brakeId=e.pointerId;brake=2}
+   if(tag==='stick'){
+     if(stick)return;
+     sizeDial();
+     const r=el.getBoundingClientRect();
+     const dialSize=parseFloat($('dial').style.width)||Math.min(r.width,r.height)*0.9;
+     // Dynamic floating anchor: recenter the hardware dial under the thumb so blind touches
+     // anywhere in the left zone feel instantly natural with 0 px initial offset.
+     const lx=Math.max(14,Math.min(r.width-14,e.clientX-r.left));
+     const ly=Math.max(14,Math.min(r.height-14,e.clientY-r.top));
+     $('dial').style.left=lx+'px';
+     $('dial').style.top=ly+'px';
+     const travel=Math.max(44,Math.min(74,dialSize*0.30));
+     const visualTravel=dialSize*0.245;
+     stick={id:e.pointerId,x:e.clientX,y:e.clientY,range:travel,visual:visualTravel,dead:Math.max(4,travel*0.065)};
+     $('nub').style.transform='translate(-50%,-50%)';
+     $('dialArc').setAttribute('d','');
+   }
+   el.classList.add('held');try{el.setPointerCapture(e.pointerId)}catch{}send();
+ });
+ el.addEventListener('pointermove',e=>{
+   if(tag!=='stick'){
+     const r=el.getBoundingClientRect();
+     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){release(e.pointerId);return}
+     return;
+   }
+   if(!stick||e.pointerId!==stick.id)return;
+   // Clamp radial displacement smoothly to the dial track — NEVER drop steering when the
+   // thumb sweeps past the bezel at full lock.
+   const dx=e.clientX-stick.x, dy=e.clientY-stick.y;
+   const dist=Math.hypot(dx,dy);
+   if(dist<=stick.dead){
+     x=0;y=0;
+     $('nub').style.transform='translate(-50%,-50%)';
+     updateDialArc(0,0,0);
+   }else{
+     const u=Math.min(1,(dist-stick.dead)/Math.max(1,stick.range-stick.dead));
+     // Smooth progressive response curve with gentle diagonal corner reach (gamepad style)
+     // so straight/carving micro-inputs stay calm while simultaneous roll+pitch can reach full authority.
+     const mag=u*(0.76+0.24*u);
+     const ux=dx/dist, uy=dy/dist;
+     const corner=1+0.48*Math.abs(ux*uy);
+     x=Math.max(-1,Math.min(1,ux*mag*corner));
+     y=Math.max(-1,Math.min(1,uy*mag*corner));
+     const v=Math.min(stick.visual,dist/stick.range*stick.visual);
+     $('nub').style.transform=`translate(calc(-50% + ${(ux*v).toFixed(1)}px),calc(-50% + ${(uy*v).toFixed(1)}px))`;
+     updateDialArc(ux,uy,u);
+   }
+   send();
+ });
+ for(const signal of ['pointerup','pointercancel','lostpointercapture'])
+   el.addEventListener(signal,e=>release(e.pointerId));
+}
+setInterval(()=>{
+  if(!seen&&standby&&!document.hidden&&!expired&&!ws){standby=false;connect();return}
+  if(ws&&performance.now()-latest>(tick?850:2400))disconnect();
+},150);
+connect();
+</script>
+</body>
+</html>

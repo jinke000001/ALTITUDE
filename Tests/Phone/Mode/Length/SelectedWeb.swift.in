@@ -1,0 +1,28 @@
+        check(await js("return reportsRoute===true")=="true","negotiated route feedback")
+        for idx:Int32 in [0,1,2,3,4,6,5] {
+            api.state(0,idx)
+            await wait(130)
+            let available = (MASK & (1 << idx)) != 0
+            let short=await js("return reportedRoute")
+            check(short==(idx<5 ? "1" : "0"),"visible initial selection")
+            check(await js("const n=$('title'),p=n.getBoundingClientRect(),s=$('summary').getBoundingClientRect();return n.scrollWidth<=n.clientWidth+1&&p.left>=s.left&&p.right<=s.right&&p.height<1.8*parseFloat(getComputedStyle(n).fontSize)")=="true","single line destination")
+            if idx<5 {try? await snap("short\(idx)")}
+            if available {
+                await tap("distance",code:11)
+                await wait(95)
+                check(await js("return reportedRoute")=="1","declined game change did not speculate")
+                api.state(-3,1<<idx)
+                await wait(128)
+                check(await js("return reportedRoute===2&&$('stage').innerText.includes('全程')")=="true","long confirmed")
+                check(await js("const n=$('title'),p=n.getBoundingClientRect(),s=$('summary').getBoundingClientRect();return n.scrollWidth<=n.clientWidth+1&&p.left>=s.left&&p.right<=s.right&&p.height<1.8*parseFloat(getComputedStyle(n).fontSize)")=="true","single line destination after change")
+                try? await snap("long\(idx)")
+                api.state(-3,0)
+                await wait(116)
+                check(await js("return reportedRoute===1&&$('stage').innerText.includes('短线')")=="true","keyboard change reflected")
+            } else {
+                check(await js("return $('distance').hidden")=="true","unavailable control")
+            }
+        }
+        api.state(0,0)
+        await wait(138)
+        log("PASS all seven sport menus and confirmed choices")

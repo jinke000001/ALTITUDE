@@ -1,0 +1,132 @@
+    static bool expectImmediate;
+    static string Transport()=>typeof(PhoneLink).GetProperty("Transport")?.GetValue(p)?.ToString()??"legacy";
+    static string Reply(string op) {
+        var reply=client.StandardOutput.ReadLineAsync();
+        Send(op);
+        Until("client response",()=>reply.IsCompleted);
+        return reply.Result;
+    }
+    static void Center(bool connect=false) {
+        Send("grip 0 0");Pump(110);
+        Action(8,"calibrate");
+        // az_take may observe a just-arrived event between the host's Poll
+        // and this read. Sample calibration state again after consuming it.
+        bool before=p.Calibrated;
+        if(expectImmediate)Require(before,"center state stale at action edge");
+        Poll();
+        if(!before)Console.WriteLine("DIAGNOSTIC action before next poll. Newly observed center="+p.Calibrated);
+        Require(p.Connected&&p.Calibrated&&!p.Lost&&neutral,"fresh neutral after calibration");
+        if(!connect)Action(3,"ok");
+    }
+    static void Drive(bool motion,int step,int duration) {
+        p.SetState("play",3);
+        Pump(110);
+        if(expectImmediate)Require(Transport()=="native","active input must not change transport");
+        Require(p.Motion==motion&&p.Connected&&p.Calibrated&&!p.Lost&&neutral,"play starts centered");
+        if(motion)Send("grip 25 -12");
+        else Send("stick 0.65 -0.56");
+        Send("pedal 1 1");
+        Until("new input",()=>p.Steer>.45&&p.Pitch<-.4&&p.Throttle==1);
+        Require(!p.WaitingForCenter,"fresh after release");
+        if(duration<1)return;
+        if(motion)Send("wave 1");
+        else Send("touch-wave 1");
+        long t=clock.ElapsedMilliseconds;
+        int sign=0, reversals=0, samples=0;
+        while(clock.ElapsedMilliseconds-t<duration){
+            Poll();
+            if(expectImmediate)Require(Transport()=="native","active input must not change transport");
+        Require(p.Motion==motion&&p.Connected&&p.Calibrated&&!p.Lost&&p.Throttle==1&&p.QR==null,"active interval");
+            int now=p.Steer>.45?1:p.Steer<-.45?-1:0;
+            if(now!=0&&sign!=now){reversals++;sign=now;}
+            samples++;Thread.Sleep(16);
+        }
+        if(motion)Send("wave 0");else Send("touch-wave 0");
+        Console.WriteLine($"Active segment {step} source={(motion?"motion":"touch")} ms={clock.ElapsedMilliseconds-t} polls={samples} changes={reversals}");
+        Require(duration<3000||reversals>=duration/2000,"fresh alternating steering");
+    }
+    static void Switch(bool motion,int step) {
+        Require(Reply("switch")=="disabled","cannot swap during live play");
+        p.SetState("pause",3);
+        Require(neutral,"pause neutral");
+        Pump(140);
+        Require(Reply("switch")=="requested","switch rejected in pause");
+        Until("new source",()=>p.Motion==motion&&!p.Calibrated);
+        Require(p.Connected&&!p.Lost&&neutral&&p.QR==null,"new source is unarmed");
+        // The Mac's existing pause guard calls Change(Lost) when calibration
+        // was invalidated. A live transport should remain online throughout.
+        p.SetState("lost",3);
+        Pump(100);
+        Send("tap 3");Pump(115);
+        Require(p.TakeAction()==null&&!p.Calibrated&&neutral,"continue locked");
+        Center();
+        Console.WriteLine($"PASS switch {step} transport={Transport()} motion={p.Motion} retained session, reset, required neutral and explicit continue.");
+    }
+    static void Handoff(string mode,int seconds,string evidence) {
+        expectImmediate=mode!="legacy-bridge";
+        Console.WriteLine($"SYNTHETIC {mode}, texture storage stub and Swift on same Mac, no real iPhone.");
+        NativeLibrary.SetDllImportResolver(typeof(PhoneLink).Assembly,(name,assembly,search)=> {
+            if(name!="AltitudePhone")return IntPtr.Zero;
+            return NativeLibrary.Load(Path.GetFullPath("Assets/Altitude/Phone/Plugins/AltitudePhone.bundle/Contents/MacOS/AltitudePhone"));
+        });
+        p.SetState("menu",3);p.Open(true);
+        Until("invitation",()=>p.QR&&p.SecondsToExpiry>0);
+        writer=new PadEvidence(new RunEvidence{Folder=evidence});
+        writer.Begin(p);
+        client.StartInfo=new ProcessStartInfo(".work/Phone/feed-check"){
+            UseShellExecute=false,RedirectStandardInput=true,RedirectStandardError=true,RedirectStandardOutput=true
+        };
+        client.Start();
+        var stream=client.StandardInput.BaseStream;
+        stream.WriteByte((byte)p.QR.width);
+        stream.Write(p.QR.pixels);
+        stream.Flush();
+        Until("single handshake",()=>p.Connected&&p.Motion&&!p.Calibrated&&!p.QR);
+        if(mode=="legacy-client"||mode=="legacy-host"||mode=="legacy-bridge"||mode=="unknown-version"){
+            if(mode!="legacy-client")
+                Require(Reply("switch")=="disabled","unavailable mode must remain disabled");
+            Center();
+            Drive(true,0,0);
+            Console.WriteLine("PASS original encrypted motion remains available. No new switching controls.");
+            return;
+        }
+        Center();
+        long start=clock.ElapsedMilliseconds;
+        Console.WriteLine("Start UTC "+DateTime.UtcNow.ToString("O"));
+        for(int i=0;i<=10;i++) {
+            bool motion=i%2==0;
+            if(i>0)Switch(motion,i);
+            Drive(motion,i,seconds*1000/11+5);
+        }
+        Console.WriteLine($"PASS one native connection through 10 switches. Elapsed ms {clock.ElapsedMilliseconds-start}. End UTC "+DateTime.UtcNow.ToString("O"));
+        p.SetState("pause",3); Pump(150);
+        writer.Drain(p);writer.Dispose();writer=null;
+        p.Capture(false);
+        Require(Reply("switch")=="requested","switch before separate fault");
+        Until("new touch",()=>!p.Motion&&!p.Calibrated);
+        p.SetState("lost",3);
+        Center();Drive(false,11,0);
+        long t=clock.ElapsedMilliseconds;
+        Send("suspend");
+        Until("suspend",()=>p.Lost&&!p.Connected&&neutral);
+        long elapsed=clock.ElapsedMilliseconds-t;
+        Require(elapsed<500,"suspend clear limit");
+        p.SetState("lost",3);Send("resume");
+        Until("reconnect",()=>p.Connected&&p.Lost&&!p.Calibrated&&!p.Motion);
+        Require(neutral&&p.QR==null,"reconnect choice + no new pairing");
+        Center();Drive(false,12,0);
+        Console.WriteLine($"PASS separate simulated suspension in touch mode. Cleared in {elapsed} ms, still touch after reconnect, recentered.");
+    }
+    public static int Main(string[] args){
+        try {Handoff(args[0],int.Parse(args[1]),args[2]);}
+        catch(InvalidOperationException e) {Test(false,e.Message);}
+        finally{
+            writer?.Dispose();
+            p.Close();
+            try{client.StandardInput.Close();client.WaitForExit(1600);}catch(InvalidOperationException){}
+            client.Dispose();
+        }
+        Test(!p.Connected&&neutral&&!p.QR&&(!expectImmediate||Transport()=="none"),"clean close");
+        return failures>0?2:0;
+    }
+}

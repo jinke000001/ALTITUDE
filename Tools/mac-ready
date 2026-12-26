@@ -1,0 +1,21 @@
+#!/bin/zsh
+# Package our own local build. Never take system-wide actions.
+set -euo pipefail
+cd "${0:A:h}/.."
+[[ "$1" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || exit 2
+app="$PWD/Builds/$1/ALTITUDE.app"
+plist="$app/Contents/Info.plist"
+[[ -f "$plist" ]] || exit 3
+proof="$PWD/Evidence/$1"
+mkdir -p "$proof"
+[[ ! -e "$proof/pre-local-network.plist" ]] || exit 4
+cp "$plist" "$proof/pre-local-network.plist"
+plutil -replace NSLocalNetworkUsageDescription -string '仅在你选择连接手机时接收同一局域网内的游戏操作。' "$plist"
+plutil -lint "$plist"
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+file "$app/Contents/MacOS/ALTITUDE"
+find "$app/Contents" -name 'AltitudePhone*'
+du -sh "$app"
+find "$app" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 > "$proof/app.sha256"
+shasum -a 256 "$proof/app.sha256"

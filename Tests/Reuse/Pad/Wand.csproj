@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NuGetAudit>false</NuGetAudit>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../../.work/Reuse/Pad</RestoreSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Wand.cs" />
+    <Compile Include="../../../.work/Phone/phone-wand-0.10.0/clients/unity/PhoneWand/Runtime/Core/*.cs" Link="Upstream/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

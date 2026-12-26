@@ -1,0 +1,149 @@
+// Synthetic camera delegate only. The sample never imports AVFoundation,
+// CoreMotion, UIKit or Network, and does not open a QR image.
+struct AVCaptureMetadataOutput {}
+struct AVCaptureConnection {}
+enum CodeType {case qr}
+class AVMetadataObject {}
+class AVMetadataMachineReadableCodeObject:AVMetadataObject {
+    let type=CodeType.qr
+    let stringValue:String?
+    init(_ s:String){stringValue=s}
+}
+final class FakeScanner {
+    var finished=false, issue="",foundCount=0
+    func stop(){finished=true}
+    lazy var failed:((String)->Void)? = { [weak self] text in self?.issue=text }
+    // INSERT REJECTION HERE
+    lazy var found:((NativeInvite)->Void)? = { [weak self] _ in self?.foundCount+=1 }
+    func receive(_ s:String) {
+        metadataOutput(AVCaptureMetadataOutput(),didOutput:[AVMetadataMachineReadableCodeObject(s)],from:AVCaptureConnection())
+    }
+    // INSERT METADATA HERE
+}
+
+@main enum Consent {
+    static var checks=0, failures=0
+    static func check(_ value:Bool,_ name:String) {
+        print(value ? "PASS":"FAIL",name)
+        checks+=1
+        if !value { failures+=1 }
+    }
+    static func drain() async {
+        await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+    }
+    @MainActor static func main() async {
+        let p=ControllerModel()
+        p.scan();p.scan()
+        check(AVCaptureDevice.pending.count==1 && !p.scanning,"one request after repeated taps")
+        AVCaptureDevice.answer(false)
+        await drain()
+        check(!p.scanning && p.phase == .idle && p.message != nil,"denial does not enter camera")
+        check(p.message?.contains("T")==true && p.message?.contains("系统相机")==true,"denial explains working T path")
+        p.scan()
+        p.transition(.inactive)
+        AVCaptureDevice.answer(true)
+        await drain()
+        check(p.scanning && p.message==nil,"permission alert alone does not cancel explicit request")
+        p.transition(.background)
+        check(!p.scanning,"background closes scanner")
+        p.transition(.active)
+        p.scan()
+        p.transition(.background)
+        AVCaptureDevice.answer(true)
+        await drain()
+        check(!p.scanning,"late permission cannot reopen camera after background")
+        p.transition(.active)
+        check(!p.scanning,"return from background never opens scanner automatically")
+        p.consumeScan(p.scanGeneration)
+        p.scan();p.transition(.background);p.transition(.active);p.scan()
+        check(AVCaptureDevice.pending.count==2,"new explicit request independent from prior prompt")
+        if AVCaptureDevice.pending.count==2 {
+            AVCaptureDevice.answer(false);await drain()
+            check(!p.scanning && p.message==nil,"late denial ignored while a fresh request waits")
+            p.scan()
+            check(AVCaptureDevice.pending.count==1,"old denial cannot enable a duplicate tap")
+            AVCaptureDevice.answer(true);await drain()
+            check(p.scanning && p.message==nil,"fresh camera response accepted")
+        } else {AVCaptureDevice.answer(false);await drain()}
+        let late=ControllerModel()
+        late.scan()
+        AVCaptureDevice.answer(true)
+        await drain()
+        let former=FakeScanner()
+        former.found=late.pair
+        let previous=FakeScanner()
+        previous.found=late.pair
+        let oldIssue=late.scanError
+        let staleCancel=late.scanGeneration
+        late.transition(.background)
+        former.receive("approved")
+        check(late.session.starts==0,"late code after background cannot pair")
+        late.transition(.active)
+        late.scan()
+        AVCaptureDevice.answer(true)
+        await drain()
+        oldIssue("stale")
+        check(!late.consumeScan(staleCancel) && late.message==nil && late.scanning,"old dismissal and error cannot consume next scan")
+        previous.receive("approved")
+        check(late.session.starts==0 && late.scanning,"earlier callback cannot consume a fresh scan")
+        let cancelled=ControllerModel()
+        cancelled.scan()
+        AVCaptureDevice.answer(true)
+        await drain()
+        let previousView=FakeScanner()
+        previousView.found=cancelled.pair
+        let oldIssueAfterCancel=cancelled.scanError
+        cancelled.consumeScan(cancelled.scanGeneration)
+        oldIssueAfterCancel("stale")
+        check(cancelled.message==nil && !cancelled.scanning,"error arriving after cancellation cannot show an alert")
+        previousView.receive("approved")
+        check(cancelled.session.starts==0,"no pairing after cancellation before view teardown")
+        let current=FakeScanner()
+        current.found=late.pair
+        current.receive("approved")
+        current.receive("approved")
+        check(late.session.starts==1 && !late.scanning,"active reader accepts its own code once")
+        let refused=ControllerModel()
+        refused.scan()
+        AVCaptureDevice.answer(true)
+        await drain()
+        let pending=FakeScanner()
+        pending.found=refused.pair
+        pending.failed=refused.scanError
+        pending.receive("other")
+        pending.receive("approved")
+        await drain()
+        check(refused.session.starts==0 && !refused.scanning && refused.message != nil,"invalid code consumes scan before a second valid frame")
+        for kind in ["http:","https:","other"] {
+            let q=FakeScanner()
+            q.receive(kind+"//invalid.invalid/")
+            q.receive("approved")
+            await drain()
+            check(q.finished && q.foundCount==0,"scanner rejects \(kind) and cannot advance after refusal")
+            check(q.issue.contains("M"),"\(kind) provides a specific retry key")
+            if kind != "other" {check(q.issue.contains("T") && q.issue.contains("系统相机"),"\(kind) distinguishes the website")}
+        }
+        let q=FakeScanner()
+        q.receive("approved");q.receive("approved")
+        check(q.finished && q.foundCount==1 && q.issue=="","scanner consumes approved stub only once")
+        let denied=ControllerModel()
+        denied.session.send(true,.unavailable)
+        denied.transition(.active)
+        check(denied.session.resumes==0,"closing denial prompt does not reconnect")
+        denied.transition(.background);denied.transition(.active)
+        check(denied.session.suspends==0 && denied.session.resumes==0,"local-network denial remains until explicit retry")
+        denied.session.resume()
+        check(denied.session.resumes==1,"explicit retry reaches session")
+        let interrupted=ControllerModel()
+        interrupted.session.send(true,.suspended)
+        interrupted.transition(.active)
+        check(interrupted.session.resumes==1,"previously paired session still resumes")
+        let unavailable=ControllerModel()
+        CMMotionManager.instances.last!.isDeviceMotionAvailable=false
+        unavailable.scan()
+        check(!unavailable.scanning && unavailable.message?.contains("T")==true && AVCaptureDevice.pending.isEmpty,
+              "no sensor gives T alternative before camera request")
+        print("Result",checks,"checks",failures,"failures. Synthesized callbacks, no device or actual OS prompt.")
+        exit(failures==0 ? 0:2)
+    }
+}

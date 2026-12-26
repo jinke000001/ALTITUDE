@@ -1,0 +1,139 @@
+diff --git a/Tools/Phone/Mac/InputGate.swift b/Tools/Phone/Mac/InputGate.swift
+--- a/Tools/Phone/Mac/InputGate.swift
++++ b/Tools/Phone/Mac/InputGate.swift
+@@ -4,15 +4,16 @@
+     case menu, countdown, play, pause, result, lost
+     var live: Bool { self == .play || self == .countdown }
+ 
+-    func allows(_ action: PadAction) -> Bool {
++    func allows(_ action: PadAction, sport: Int = -1) -> Bool {
+         switch action {
+         case .none, .calibrate, .suspend: return true
+-        case .prev, .next, .mode: return self == .menu
++        case .prev, .mode: return self == .menu
++        case .next: return self == .menu || (self == .result && sport == 1)
+         case .ok: return self == .menu || self == .pause || self == .lost || self == .result
+         case .pause: return live
+         case .reset: return live || self == .pause
+         case .retry: return self != .menu
+-        case .menu: return self != .menu
++        case .menu: return true
+         }
+     }
+ }
+@@ -267,7 +268,7 @@
+ 
+         let released = f.keys == 0 && (motion || (f.x == 0 && f.y == 0))
+         if released { waitingRelease = false; if problem == 1 { problem = 0 } }
+-        if f.action != .none && screen.allows(f.action) &&
++        if f.action != .none && screen.allows(f.action, sport: sport) &&
+             now - lastActionTime >= 0.085 && actions.count < 6 {
+             if f.action == .calibrate {
+                 guard released else { problem = 1; return true }
+@@ -282,7 +283,8 @@
+                 actions.removeAll(keepingCapacity: true)
+                 floorTick = serial + 1
+             }
+-            if !f.action.needsCenter || (f.action == .ok && screen == .menu && !lost) || (calibrated && !lost && !waitingRelease) {
++            let relay = f.action == .next && screen == .result
++            if (!f.action.needsCenter && !relay) || (f.action == .ok && screen == .menu && !lost) || (calibrated && !lost && !waitingRelease) {
+                 event = f.action
+                 actions.append((event, now))
+                 lastActionTime = now
+diff --git a/Tools/Phone/iOS/AltitudePad/PadViews.swift b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+--- a/Tools/Phone/iOS/AltitudePad/PadViews.swift
++++ b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+@@ -324,6 +324,7 @@
+     private var sport: SportLabel { SportLabel.all[display.sport] }
+     private var menu: Bool { display.screen == 0 }
+     private var finished: Bool { display.screen == 4 }
++    private var relay: Bool { display.dual && finished && display.sport == 1 }
+     private var sensitivity: String { ["稳健", "标准", "敏捷"][level] }
+     private var instruction: String {
+         if !display.motion {
+@@ -362,6 +363,7 @@
+         }
+         if !display.centered && !display.motion { return "松开手指后，点回正" }
+         if !display.centered { return menu && !display.lost ? "选好运动后，横握手机点回正" : "横握，松开踏板后点回正" }
++        if relay { return "雪鞍站换车 · 金松木道" }
+         return menu ? instruction : finished ? "看看成绩，再跑一次" : "确认准备好，再继续"
+     }
+ 
+@@ -421,7 +423,9 @@
+                     }
+                 } else {
+                     HStack(spacing:gap) {
+-                        PadButton(title:menu ? "上一项" : "重试", icon:menu ? "chevron.left" : "arrow.clockwise", enabled:menu || display.centered) { tap(menu ? 1 : 6) }
++                        PadButton(title:menu ? "上一项" : relay ? "接力骑行" : "重试",
++                                  icon:menu ? "chevron.left" : relay ? "bicycle" : "arrow.clockwise",
++                                  accent:relay,enabled:menu || display.centered) { tap(menu ? 1 : relay ? 2 : 6) }
+                             .frame(width:geo.size.width*0.19)
+                         ZStack(alignment:.leading) {
+                             Ridge()
+@@ -438,6 +442,7 @@
+                     }
+                     HStack(spacing: gap) {
+                         if menu && display.sport<5 { PadButton(title:"计时 / 自由"){tap(9)} }
++                        if menu && display.dual { PadButton(title:"山图",accent:true){tap(7)} }
+                         if display.dual {
+                             PadButton(title:display.motion ? "改用触控" : "改用体感",accent:true){toggleInput()}
+                         }
+diff --git a/Tools/Phone/Web/Controller.html b/Tools/Phone/Web/Controller.html
+--- a/Tools/Phone/Web/Controller.html
++++ b/Tools/Phone/Web/Controller.html
+@@ -91,7 +91,7 @@
+     <button id="right"><b>›</b><span>下一项</span></button>
+   </div>
+   <div id="extra">
+-    <button id="aux">计时 / 自由</button><button id="sensitivity">灵敏度 · 标准</button>
++    <button id="aux">计时 / 自由</button><button id="map" class="secondary">山图</button><button id="sensitivity">灵敏度 · 标准</button>
+   </div>
+   <div id="decision"><button id="center" class="secondary">回正</button><button id="go" class="primary">出发</button></div>
+ </section>
+@@ -137,7 +137,7 @@
+   const inPlay=(screen===1||screen===2)&&centered&&!lost;
+   $('play').hidden=!inPlay;$('sheet').hidden=inPlay;
+   $('connection').className=centered?'':'wait';
+-  $('connection').textContent=centered?'触控已连接':screen===0&&!lost?'可选择运动':'等待回正';
++  $('connection').textContent=centered?'触控已连接 · 已回正':'触控已连接 · 请回正';
+   $('route').textContent=v[0]+'  /  '+v[1];
+   $('turn').textContent='横过来，双手握住';
+   $('portraitHelp').textContent='若画面没有旋转，请检查竖屏锁定。触控模式无需动作权限。';
+@@ -148,19 +148,21 @@
+   $('reset').hidden=sport===5;
+   $('reset').disabled=screen===1;
+   $('reset').textContent=screen===1?'准备出发':['回到路上','回到雪道','回到赛道','复飞','重置位置','重置位置','回到路上'][sport];
+-  const menu=screen===0, end=screen===4;
++  const menu=screen===0, end=screen===4, relay=end&&sport===1;
+   $('title').textContent=v[1];
+   $('stage').textContent=lost?'连接已恢复':menu?'选择运动':end?'已完赛':'已暂停';
+   if(issue===1)$('hint').textContent='先松开所有按键';
+   else if(!centered)$('hint').textContent=menu&&!lost?'选好运动，点「松手回正」':'松开手指后，点回正';
+-  else $('hint').textContent=menu?v[4]+' · '+v[5]:end?'回看成绩，再跑一次':'确认准备好再继续';
+-  $('left').firstElementChild.textContent=menu?'‹':'↻';
+-  $('left').lastElementChild.textContent=menu?'上一项':'重试';
++  else $('hint').textContent=menu?v[4]+' · '+v[5]:relay?'雪鞍站换车 · 金松木道':end?'回看成绩，再跑一次':'确认准备好再继续';
++  $('left').firstElementChild.textContent=menu?'‹':relay?'↗':'↻';
++  $('left').lastElementChild.textContent=menu?'上一项':relay?'接力骑行':'重试';
+   $('right').firstElementChild.textContent=menu?'›':'⌂';
+   $('right').lastElementChild.textContent=menu?'下一项':'山图';
+   $('left').disabled=!menu&&!centered;
+   $('aux').hidden=!menu||sport>=5;
+-  $('extra').style.gridTemplateColumns=!$('aux').hidden?'1fr 1fr':'1fr';
++  $('map').hidden=!menu;
++  $('left').classList.toggle('secondary',relay);
++  $('extra').style.gridTemplateColumns=!menu?'1fr':$('aux').hidden?'1fr 1fr':'1fr 1fr 1fr';
+   $('sensitivity').textContent='灵敏度 · '+names[level];
+   $('center').textContent=centered?'重新回正':'松手回正';
+   $('center').classList.toggle('attention',!centered);
+@@ -232,8 +234,8 @@
+ function action(n){if(standby||!tick)return;send(n)}
+ $('center').onclick=$('recenter').onclick=()=>action(8);
+ $('pause').onclick=()=>action(4);$('reset').onclick=()=>action(5);
+-$('left').onclick=()=>action(screen===0?1:6);$('right').onclick=()=>action(screen===0?2:7);
+-$('aux').onclick=()=>action(9);$('go').onclick=()=>action(screen===4?6:3);
++$('left').onclick=()=>action(screen===0?1:screen===4&&sport===1?2:6);$('right').onclick=()=>action(screen===0?2:7);
++$('aux').onclick=()=>action(9);$('map').onclick=()=>action(7);$('go').onclick=()=>action(screen===4?6:3);
+ $('sensitivity').onclick=()=>{level=(level+1)%3;draw();send()};
+ // A touch in the reserved gutter never engages a control. Keep the warning
+ // in the center label so it cannot cover a live button or consume a first tap.

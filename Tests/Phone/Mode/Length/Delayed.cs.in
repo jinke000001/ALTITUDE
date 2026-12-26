@@ -1,0 +1,35 @@
+        // Confine the delay to the managed consumer. The Mac input gate and
+        // Swift client continue normally; this is not an iPhone latency test.
+        p.SetState("menu",0);
+        Pump(180);
+        int dropped=0,probes=0;
+        Require(Reply("routes")=="available","route not offered");
+        foreach(bool motion in new[]{true,false}) {
+            if(!motion) {
+                Require(Reply("switch")=="requested","touch after motion");
+                Until("touch",()=>!p.Motion&&!p.Calibrated);
+                Pump(140);
+            }
+            foreach(int gap in new[]{110,132,165}) {
+                Action(8,"calibrate");
+                Require(p.Connected&&p.Calibrated&&p.Motion==motion&&neutral,"deliberate calibration");
+                Pump(122);
+                long start=clock.ElapsedMilliseconds;
+                Send("tap 11");
+                Thread.Sleep(gap);
+                Send("tap 8");
+                Thread.Sleep(24);
+                string first=p.TakeAction(),second=p.TakeAction();
+                Poll();
+                bool allowed=first=="length" && second==null && !p.Calibrated && neutral;
+                Console.WriteLine($"Probe {++probes} motion={motion} delayMs={gap} consumerMs={clock.ElapsedMilliseconds-start} first={first??"none"} second={second??"none"} armed={p.Calibrated} neutral={neutral}");
+                if(!allowed)dropped++;
+                Require(p.Connected&&!p.Lost&&p.Motion==motion,"unexpected suspension");
+            }
+        }
+        Console.WriteLine($"Delayed polls {probes} failures {dropped}");
+        Require(dropped==0,"delayed consumption lost the original request");
+        Action(8,"calibrate");
+        Action(3,"ok");
+        Drive(false,1,0);
+        Console.WriteLine("PASS delayed menu polls retain selection, new deliberate calibration and launch.");

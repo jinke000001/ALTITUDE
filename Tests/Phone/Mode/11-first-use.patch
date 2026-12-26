@@ -1,0 +1,283 @@
+diff --git a/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift b/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift
+--- a/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift
++++ b/Tools/Phone/iOS/AltitudePad/AltitudePadApp.swift
+@@ -40,6 +40,9 @@
+     let session = MotionSession()
+     private let manager = CMMotionManager()
+     private var waitingForCamera = false
++    // A permission alert can make the app inactive. Only a real background
++    // transition revokes that scan request. Never revive it with a late reply.
++    private var scanGeneration: UInt = 0
+ 
+     init() {
+         session.onChanged = { [weak self] next, status in
+@@ -62,19 +65,21 @@
+     }
+ 
+     func scan() {
+-        guard !waitingForCamera else { return }
++        guard !waitingForCamera, !scanning else { return }
+         message = nil
+         if !manager.isDeviceMotionAvailable {
+-            message = "设备没有可用的体感数据。可在 Mac 选择触控，再用相机扫码。"
++            message = "体感不可用。在 Mac 按 T，用 iPhone 系统相机扫新码玩触控。"
+             return
+         }
++        scanGeneration &+= 1
++        let request = scanGeneration
+         waitingForCamera = true
+         AVCaptureDevice.requestAccess(for:.video) { [weak self] ok in
+             DispatchQueue.main.async {
+-                guard let self else { return }
++                guard let self, self.scanGeneration == request else { return }
+                 self.waitingForCamera = false
+                 self.scanning = ok
+-                if !ok { self.message = "未获相机许可。可在 iPhone 设置中为折云山手柄允许相机，或改用 Mac 的触控连接。"}
++                if !ok { self.message = "相机未获许可。可到「设置」→「隐私与安全性」→「相机」查看，或在 Mac 按 T，用系统相机扫码。"}
+             }
+         }
+     }
+@@ -94,7 +99,7 @@
+         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+             guard let self, self.motionGeneration == generation,
+                   self.phase == .online, self.display.motion, !self.lastValidMotion.isFinite else { return }
+-            self.motionHint = "未收到动作数据，请检查动作权限"
++            self.motionHint = self.display.dual ? "未收到动作，点「改用触控」" : "未收到动作数据，请检查动作权限"
+         }
+         UIApplication.shared.isIdleTimerDisabled = true
+         manager.deviceMotionUpdateInterval = 1.0 / 60.0
+@@ -109,7 +114,7 @@
+                     return
+                 }
+                 self.session.stop()
+-                self.message = "动作数据暂不可用。请检查动作权限，或在 Mac 选择触控。"
++                self.message = "动作数据暂不可用。可在 Mac 按 T，用系统相机扫码。"
+                 return
+             }
+             guard let data = reading, self.phase == .online else { return }
+@@ -150,13 +155,17 @@
+ 
+     func transition(_ next: ScenePhase) {
+         switch next {
+-        case .active: session.resume()
++        case .active:
++            // Returning from a denied permission alert is not a retry request.
++            if phase != .unavailable { session.resume() }
+         case .inactive:
+             // A first network permission dialog may temporarily inactivate the app.
+             if phase == .online { session.suspend() }
+         case .background:
++            scanGeneration &+= 1
++            waitingForCamera = false
+             scanning = false
+-            session.suspend()
++            if phase != .unavailable { session.suspend() }
+             stopMotion()
+         @unknown default: session.suspend()
+         }
+@@ -177,7 +186,7 @@
+                         QRReader(found:model.pair) { problem in model.scanning=false;model.message=problem }
+                             .ignoresSafeArea()
+                         VStack {
+-                            Text("把体感连接码放入画面").font(.headline).padding(12).background(.black.opacity(0.68),in:Capsule())
++                            Text("在 Mac 按 M，把新码放入画面").font(.headline).padding(12).background(.black.opacity(0.68),in:Capsule())
+                             Spacer()
+                             PadButton(title:"取消"){model.scanning=false}.frame(width:166,height:46)
+                         }.foregroundStyle(Ink.paper).padding(13)
+@@ -186,7 +195,7 @@
+                                         pedal:model.pedal,adjust:model.adjust,disconnect:{model.showDisconnect=true},toggleInput:{model.session.switchInput()},steer:model.session.steer)
+                     } else {
+                         Welcome(phase:model.phase,message:model.message,scan:model.scan,
+-                                resume:model.session.resume,disconnect:model.session.stop)
++                                resume:model.session.resume,disconnect:model.session.stop,motion:model.display.motion)
+                     }
+                 }
+                 .onChange(of: wide) { _, isWide in
+diff --git a/Tools/Phone/iOS/AltitudePad/QRReader.swift b/Tools/Phone/iOS/AltitudePad/QRReader.swift
+--- a/Tools/Phone/iOS/AltitudePad/QRReader.swift
++++ b/Tools/Phone/iOS/AltitudePad/QRReader.swift
+@@ -34,7 +34,7 @@
+         preview.videoGravity = .resizeAspectFill
+         view.layer.addSublayer(preview)
+         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
+-            failure("尚未获得相机许可")
++            failure("相机未获许可。在 Mac 按 T，用系统相机扫码玩触控。")
+             return
+         }
+         guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for:.video, position:.back),
+@@ -88,8 +88,8 @@
+         for item in objects {
+             guard let qr = item as? AVMetadataMachineReadableCodeObject, qr.type == .qr, let string = qr.stringValue else { continue }
+             guard let invitation = NativeInvite(string) else {
+-                if string.hasPrefix("http://") { failure("这是浏览器触控码，请在 Mac 选择体感连接。") }
+-                else { failure("请扫描折云山里的体感连接码。") }
++                if string.hasPrefix("http://") || string.hasPrefix("https://") { failure("手柄不打开网页。体感请在 Mac 按 M，再扫新码。触控请用系统相机扫 T 码。") }
++                else { failure("请在 Mac 游戏里按 M，再用手柄扫描新码。") }
+                 return
+             }
+             stop()
+diff --git a/Tools/Phone/iOS/AltitudePad/PadViews.swift b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+--- a/Tools/Phone/iOS/AltitudePad/PadViews.swift
++++ b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+@@ -205,15 +205,17 @@
+     let phase: PadConnection
+     let message: String?
+     let scan, resume, disconnect: () -> Void
++    var motion: Bool = true
+     var waiting: Bool { phase == .connecting || phase == .reconnecting || phase == .suspended }
+     var title: String {
++        if message != nil { return "还没连上 Mac" }
+         switch phase {
+         case .connecting: return "正在连接 Mac"
+         case .reconnecting: return "正在恢复连接"
+         case .suspended: return "控制已暂停"
+         case .expired: return "连接码已失效"
+         case .unavailable: return "未获本地网络许可"
+-        case .online: return "双手横握手机"
++        case .online: return motion ? "体感已连接，横握手机" : "触控已连接，横握手机"
+         default: return "折云山 · 体感手柄"
+         }
+     }
+@@ -222,10 +224,12 @@
+         switch phase {
+         case .reconnecting, .suspended: return "输入已清空。连接恢复后请先回正，再点继续。"
+         case .connecting: return "请让两台设备加入同一个 Wi-Fi，并允许本地网络访问。"
+-        case .online: return "横握，长边保持水平，屏幕与桌面约成 45–60°。若画面未旋转，请检查竖屏锁定。"
+-        case .expired: return "请在 Mac 上重新生成体感连接码。"
+-        case .unavailable: return "本地网络访问被拒绝。可在 iPhone 设置检查权限后重试。"
+-        default: return "在 Mac 按 M，再点下方按钮扫码。相机只用于识别体感码，游戏操作仅发给配对的 Mac。"
++        case .online:
++            let hold = motion ? "长边水平，屏幕朝自己，与桌面约成 45–60°。" : "松开手指，横过来后点「松手回正」。"
++            return hold + "画面不转时，在控制中心检查「竖排方向锁定」。"
++        case .expired: return "在 Mac 按 M，再用手柄扫描新码。"
++        case .unavailable: return "「设置」→「隐私与安全性」→「本地网络」。也可在 Mac 按 T，用系统相机扫码。"
++        default: return "在 Mac 游戏按 M，再点「扫描体感连接码」。相机只识别连接码，不保存画面。"
+         }
+     }
+ 
+@@ -233,7 +237,7 @@
+         GeometryReader { geo in
+             let narrow = geo.size.width < geo.size.height
+             let compact = geo.size.height < 330
+-            VStack(spacing:compact ? 10 : 17) {
++            VStack(spacing:compact ? 6 : 17) {
+                 HStack {
+                     AltitudeMark()
+                     Spacer()
+diff --git a/Tools/Phone/Web/Controller.html b/Tools/Phone/Web/Controller.html
+--- a/Tools/Phone/Web/Controller.html
++++ b/Tools/Phone/Web/Controller.html
+@@ -42,7 +42,7 @@
+ #decision{grid-template-columns:1fr 1.25fr}
+ #notice{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center}
+ #notice h1{font-size:25px;max-width:75vw}
+-#notice p{margin:0;color:#afd1cd;line-height:1.7;max-width:80vw}
++#notice p{text-wrap:balance;margin:0;color:#afd1cd;line-height:1.7;max-width:80vw}
+ #notice button{min-height:48px;min-width:160px}
+ #play{display:grid;grid-template-columns:minmax(0,42fr) minmax(100px,21fr) minmax(0,37fr);grid-template-rows:minmax(0,1fr) minmax(68px,32%);gap:var(--gap)}
+ #trim{grid-column:2;grid-row:1/3;display:grid;grid-template-rows:minmax(0,1fr) repeat(3,minmax(42px,20%));gap:var(--gap)}
+@@ -101,7 +101,7 @@
+   <div id="trim"><small id="guide" aria-live="polite">触控模式</small><button id="pause">暂停</button><button id="reset">回到路上</button><button id="recenter" class="secondary">回正</button></div>
+   <button class="pedal" id="gas"><strong>油门</strong><i></i></button>
+ </section>
+-<section id="portrait"><div class="brand">ALTITUDE</div><div class="phone"></div><strong id="turn">横过来，双手握住</strong><p id="portraitHelp">若画面没有旋转，请检查竖屏锁定。<br>这是触控手柄，无需动作权限。</p></section>
++<section id="portrait" hidden><div class="brand">ALTITUDE</div><div class="phone"></div><strong id="turn">横过来，双手握住</strong><p id="portraitHelp">若画面没有旋转，请检查竖屏锁定。<br>这是触控手柄，无需动作权限。</p></section>
+ <script>
+ 'use strict';
+ const $=id=>document.getElementById(id);
+@@ -119,15 +119,17 @@
+ try {history.replaceState(null,'',location.pathname)} catch {}
+ const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+ let ws=null,tick=0,seq=0,latest=0,attempt=0,retry=null,standby=false,expired=false;
++let contactAt=performance.now();
+ let screen=-1,sport=-1,centered=false,lost=false,issue=0,level=1,seen=false;
+ let x=0,y=0,gas=0,brake=0,stick=null,gasId=null,brakeId=null;
+ const landscape=()=>innerWidth>innerHeight;
+ function notice(title,detail,reconnect=false) {
+   $('play').hidden=$('sheet').hidden=true;
++  $('portrait').hidden=true;
+   $('notice').hidden=false;
+   $('message').textContent=title; $('detail').textContent=detail;
+   $('again').hidden=!reconnect;
+-  $('connection').className='wait'; $('connection').textContent='等待连接';
++  $('connection').className='wait'; $('connection').textContent=expired?'未连接':'等待连接';
+   $('turn').textContent=title; $('portraitHelp').textContent=detail;
+ }
+ const routeMask=Number('__PAD_LENGTH__');
+@@ -146,6 +148,7 @@
+   const v=sports[sport];
+   if(!v||!tick)return;
+   $('notice').hidden=true;
++  $('portrait').hidden=false;
+   const inPlay=(screen===1||screen===2)&&centered&&!lost;
+   $('play').hidden=!inPlay;$('sheet').hidden=inPlay;
+   $('connection').className=centered?'':'wait';
+@@ -155,8 +158,8 @@
+   const name=full&&sport===2?'西坡环线':
+     line&&sport===4?(full?'双岸归航':'双石门'):v[1];
+   $('route').textContent=v[0]+'  /  '+(!line&&offersLength()?'看 Mac 确认线路':name);
+-  $('turn').textContent='横过来，双手握住';
+-  $('portraitHelp').textContent='若画面没有旋转，请检查竖屏锁定。触控模式无需动作权限。';
++  $('turn').textContent='触控已连接，横握手机';
++  $('portraitHelp').textContent='画面不转时，在控制中心检查「竖排方向锁定」。想用体感，请在 Mac 按 M，用手柄 App 扫码。';
+   $('brake').firstElementChild.textContent=v[2];$('gas').firstElementChild.textContent=v[3];
+   $('stickTitle').textContent=v[4];$('stickHelp').textContent=v[5];
+   guide(false);
+@@ -200,22 +203,34 @@
+   x=y=gas=brake=0;stick=gasId=brakeId=null;
+   for(const id of ['stick','gas','brake'])$(id).classList.remove('held');
+ }
++function tooLate(){
++  if(performance.now()-contactAt<120000)return false;
++  stop('连接码已过期','在 Mac 按 T，用 iPhone 系统相机扫新码。');
++  return true;
++}
+ function disconnect(){
+   neutral();tick=0;centered=false;
+   const peer=ws;ws=null;
+   if(peer)peer.close();
+-  if(standby||expired)return;
+-  notice(seen?'正在重新连接':'正在连接',seen?'已清空输入。连回后请松手回正。':'请检查设备是否连接同一个可信 Wi-Fi。',attempt>=3);
++  if(standby||expired||tooLate())return;
++  const retryHelp=seen?'还没连上时，在 Mac 按 T，用系统相机扫新码。':'请确认同一可信 Wi-Fi，或在 Mac 按 T，用系统相机扫新码。';
++  const detail=seen?'已清空输入。连回后请松手回正。':'请检查设备是否连接同一个可信 Wi-Fi。';
++  notice(seen?'正在重新连接':'正在连接',attempt>=3?retryHelp:detail,attempt>=3);
+   clearTimeout(retry);retry=setTimeout(connect,Math.min(1800,220*Math.max(attempt++,1)));
+ }
+ function stop(title,detail){
+   expired=true;clearTimeout(retry);disconnect();notice(title,detail);
+ }
+ function connect(){
+-  if(standby||expired||document.hidden)return;
++  if(standby||expired||document.hidden||tooLate())return;
+   clearTimeout(retry);
+-  if(!/^[0-9a-f]{64}$/.test(secret)){stop('连接码无效','请在 Mac 重新生成连接码，再用相机扫码。');return}
+-  const peer=new WebSocket('__PAD_SOCKET__');
++  if(!/^[0-9a-f]{64}$/.test(secret)){stop('连接码无效','在 Mac 按 T，用 iPhone 系统相机扫新码。体感请按 M，用手柄 App 扫码。');return}
++  let peer;
++  try {peer=new WebSocket('__PAD_SOCKET__')}
++  catch {
++    stop('网页无法连接','请返回，勿跳过安全警告。Mac 按 M 用手柄，或按 K 用键盘。');
++    return;
++  }
+   ws=peer;seq=0;tick=0;latest=performance.now();
+   peer.onopen=()=>{if(peer===ws)peer.send((reportsRoute?'a1r|':hasLength&&routeMask>=16?'a1w|':hasLength?'a1l|':'a1|')+secret+'|'+id)};
+   peer.onclose=()=>{if(peer===ws)disconnect()};
+@@ -223,7 +238,7 @@
+   peer.onmessage=e=>{
+     if(ws!==peer)return;
+     if(e.data==='wait'){disconnect();return}
+-    if(['busy','expired','invalid'].includes(e.data)){stop('本次连接码已使用或失效','请在 Mac 重新生成连接码。');return}
++    if(['busy','expired','invalid'].includes(e.data)){stop('本次连接码已使用或失效','在 Mac 按 T，用 iPhone 系统相机扫新码。');return}
+     const f=e.data.split('|'); if(f.length!==(reportsRoute?10:9)||f[0]!=='h')return;
+     const [n,s,r,c,l,,,p,a=0]=f.slice(1).map(Number);
+     if(!sports[r]||n<=tick)return;
+@@ -232,7 +247,7 @@
+     const changed=!tick||moved||centered!==!!c||lost!==!!l||issue!==p||a!==reportedRoute;
+     reportedRoute=a;
+     if((moved&&!(screen===1&&s===2&&sport===r))||!c||l)neutral();
+-    screen=s;sport=r;centered=!!c;lost=!!l;issue=p;tick=n;latest=performance.now();seen=true;attempt=0;
++    screen=s;sport=r;centered=!!c;lost=!!l;issue=p;tick=n;latest=performance.now();contactAt=latest;seen=true;attempt=0;
+     if(changed)draw();
+     // Portrait sessions stay paired without controls. Rotating mid-run pauses.
+     if(!landscape()&&centered&&(screen===1||screen===2)){send(10);disconnect();return}

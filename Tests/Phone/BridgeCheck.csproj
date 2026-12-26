@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <UseAppHost>false</UseAppHost>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../.work/Phone</RestoreSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Altitude/Phone/PhoneLink.cs" Link="PhoneLink.cs" />
+    <Compile Include="../../Assets/Altitude/Core/PadEvidence.cs" Link="PadEvidence.cs" />
+  </ItemGroup>
+</Project>

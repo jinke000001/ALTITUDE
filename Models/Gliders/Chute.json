@@ -1,0 +1,97 @@
+{
+  "name": "Chute",
+  "revision": "002",
+  "axes": "+X right, +Y forward, +Z up, metre",
+  "parts": [
+    {
+      "name": "Lines",
+      "origin_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent": null,
+      "axis": "root at pack. Deploy the entire rig from this pivot.",
+      "triangles": 3728,
+      "materials": [
+        "A_1B222D",
+        "A_454C58",
+        "A_A62C17",
+        "A_AEAFAF",
+        "A_E84616"
+      ]
+    },
+    {
+      "name": "Canopy",
+      "origin_m": [
+        0.0,
+        0.0,
+        4.465
+      ],
+      "parent": "Lines",
+      "axis": "center of canopy. Lines sized for deployed position.",
+      "triangles": 12624,
+      "materials": [
+        "A_10141B",
+        "A_1B222D",
+        "A_242C3A",
+        "A_A62C17",
+        "A_E84616",
+        "A_F6EAD7"
+      ]
+    }
+  ],
+  "triangles": 16352,
+  "slots": 11,
+  "materials": {
+    "A_1B222D": [
+      0.69,
+      0
+    ],
+    "A_454C58": [
+      0.34,
+      0.16
+    ],
+    "A_A62C17": [
+      0.61,
+      0.02
+    ],
+    "A_AEAFAF": [
+      0.23,
+      0.63
+    ],
+    "A_E84616": [
+      0.61,
+      0.02
+    ],
+    "A_10141B": [
+      0.69,
+      0
+    ],
+    "A_242C3A": [
+      0.61,
+      0.02
+    ],
+    "A_F6EAD7": [
+      0.61,
+      0.02
+    ]
+  },
+  "notes": {
+    "origin": "Center of shoulder webbing. Attach to pilot rig. +Z vertical, +Y pilot heading.",
+    "cells": 11,
+    "pose": "Fully inflated, static lines. Animate root as one unit."
+  },
+  "bounds_m": [
+    [
+      -3.562222,
+      -1.342191,
+      -0.002968
+    ],
+    [
+      3.562688,
+      1.210156,
+      4.755361
+    ]
+  ]
+}

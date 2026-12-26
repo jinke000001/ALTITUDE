@@ -1,0 +1,39 @@
+#!/usr/bin/python3
+"""Only compile the assigned candidate against frozen player sources. Never execute its code."""
+import hashlib, json, os, sys, re, subprocess, datetime
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+folder=Path.cwd().resolve()
+if len(sys.argv)!=1 or folder.parent!=ROOT/'.work/AGY' or not re.fullmatch('[a-z0-9-]+',folder.name):sys.exit('Run in a prepared job with no arguments')
+proof=ROOT/'Evidence/AGY'/folder.name
+spec=json.loads((proof/'spec.json').read_text())
+stamp=datetime.datetime.now().strftime('%H%M%S%f')
+temp=folder/'.checks'/stamp
+if (folder/'.checks').is_symlink():sys.exit('Invalid scratch location')
+temp.mkdir(parents=True)
+snapshot=ROOT/'.work/AGY-base'/folder.name
+code=dict((p.relative_to(snapshot).as_posix(),p) for p in snapshot.glob('Assets/Altitude/**/*.cs'))
+hashes={}
+for name in spec['write']:
+    p=folder/name
+    if not p.exists() and name in spec.get('new',[]):continue
+    if not p.is_file() or p.resolve()!=p or p.stat().st_size>2**20:sys.exit('Invalid source '+name)
+    raw=p.read_bytes()
+    hashes[name]=hashlib.sha256(raw).hexdigest()
+    if p.suffix=='.cs':code[name]=p
+    if p.suffix in ['.shader','.hlsl']:
+        src=re.sub(r'//[^\n]*|/\*[\s\S]*?\*/','',raw.decode())
+        if any(src.count(a)!=src.count(b) for a,b in ['{}','()','[]']):sys.exit('Unbalanced '+name)
+        if p.suffix=='.shader' and src.count('HLSLPROGRAM')!=src.count('ENDHLSL'):sys.exit('HLSL structure '+name)
+if not code:sys.exit('No isolated baseline')
+sdk=Path(spec['sdk'])
+args=[str(sdk/'dotnet'),str(next(sdk.glob('sdk/*/Roslyn/bincore/csc.dll'))),'-noconfig','@'+str(snapshot/'player.rsp'),'-out:'+str(temp/'Check.dll'),*[str(p) for p in code.values()]]
+env={'PATH':'/usr/bin:/bin','HOME':str(temp),'DOTNET_CLI_TELEMETRY_OPTOUT':'1','DOTNET_SKIP_FIRST_TIME_EXPERIENCE':'1','DOTNET_NOLOGO':'1','DOTNET_CLI_HOME':str(temp)}
+r=subprocess.run(args,cwd=temp,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+output=r.stdout.decode('utf-8','replace').replace(str(folder)+'/','').replace(str(snapshot)+'/','')
+print(output[:2600])
+print('C# sources',len(code),'compile',r.returncode,'shader structural checks only')
+printed=json.dumps(hashes,sort_keys=True)
+(temp/'report.json').write_text(json.dumps(dict(exit=r.returncode,files=hashes,compiler=output)))
+print('AGY_CHECK',hashlib.sha256(printed.encode()).hexdigest(),r.returncode)
+sys.exit(r.returncode)

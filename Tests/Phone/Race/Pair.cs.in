@@ -1,0 +1,181 @@
+// Installed in one guest QA copy only. Transmit the synthetic session's
+// unmodified, expiring QR pixels in a pipe to the companion test process.
+// No screen, system input, PlayerPrefs, game state writes or file URL.
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using Altitude;
+using State=Altitude.AltitudeGame.ScreenState;
+namespace RaceLab {
+    public sealed class Pair:MonoBehaviour {
+        const string proof=@"PROOF_DIR",binary=@"TEST_PATH";
+        const int descriptor=PIPE_NO;
+        static readonly bool two=ALLOW_SECOND;
+        [DllImport("AltitudePhone",EntryPoint="az_qr")]
+        static extern int Barcode([Out] byte[] pixels,int count);
+        [DllImport("/usr/lib/libSystem.B.dylib",EntryPoint="write")]
+        static extern IntPtr Send(int fd,byte[] data,UIntPtr count);
+        static bool One(string name,string value){
+            var args=Environment.GetCommandLineArgs();
+            int i=Array.IndexOf(args,name);
+            return i>0 && i+1<args.Length && i==Array.LastIndexOf(args,name) && args[i+1]==value;
+        }
+        static void Require(bool pass,string tag){
+            if(!pass){Application.Quit(80);throw new InvalidOperationException("Pair fixture "+tag);}
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Ready(){
+            if(!Application.isBatchMode || !One("-altGuest","1") || !One("-altRecord","1") ||
+               !One("-altTell","0") || !One("-altSilent","1") || !One("-altOut",proof) ||
+               !One("-altPairQA","1") || Environment.GetCommandLineArgs().Contains("-altRun") ||
+               Path.GetFullPath(typeof(Pair).Assembly.Location)!=binary || descriptor<3) {
+                Debug.LogError("ALT denied QA");Application.Quit(81);return;
+            }
+            var o=new GameObject("Race guest");
+            DontDestroyOnLoad(o);
+            o.AddComponent<Pair>().born=Time.realtimeSinceStartupAsDouble;
+        }
+        Keyboard keys;
+        AltitudeGame game;
+        PhoneLink link;
+        StreamWriter notes;
+        double born;
+        string step="starting";
+        int run;
+        double Now=>Time.realtimeSinceStartupAsDouble-born;
+        State Screen=>Field<State>("state");
+        T Field<T>(string key) {
+            var f=typeof(AltitudeGame).GetField(key,BindingFlags.Instance|BindingFlags.NonPublic);
+            Require(f!=null,key);
+            return (T)f.GetValue(game);
+        }
+        void OnDestroy(){notes?.Dispose();}
+        void Update(){
+            if(Now>(two?246:133)){
+                Debug.LogError("ALT race timeout "+step);
+                Application.Quit(82);enabled=false;
+            }
+        }
+        void Note(string label,float turn=0,int held=0) {
+            step=label;
+            notes.WriteLine(FormattableString.Invariant($"{Now:F6}\t{Time.frameCount}\t{run}\t{label}\t{Screen}\t{Field<int>("sport")}\t{Field<int>("tick")}\t{link.Connected}\t{link.Calibrated}\t{link.Motion}\t{turn:F5}\t{held}\t{link.Steer:F5}\t{link.Throttle:F0}\t{link.Brake:F0}"));
+        }
+        IEnumerator Wait(double t){
+            double to=Now+t;int start=Time.frameCount;
+            do{yield return null;}while(Now<to||Time.frameCount<start+2);
+        }
+        IEnumerator Until(Func<bool> ok,string what,double max=5){
+            double end=Now+max;
+            while(!ok()){
+                if(Now>end){
+                    Note("failed-"+what);
+                    Debug.LogError("ALT failed "+what);Application.Quit(83);
+                    yield return null;yield break;
+                }
+                yield return null;
+            }
+        }
+        void Write(byte[] data){
+            Require(Send(descriptor,data,(UIntPtr)data.Length).ToInt64()==data.Length,"companion stopped");
+        }
+        void Command(string line)=>Write(Encoding.ASCII.GetBytes(line+"\n"));
+        void Demand(float x,int held)=>Command(FormattableString.Invariant($"d {x:F5} {held}"));
+        void PauseInput()=>Demand(0,0);
+        IEnumerator Center() {
+            PauseInput();yield return Wait(.28);
+            Note("calibrate");Command("tap 8");
+            yield return Until(()=>link.Calibrated&&link.Connected&&!link.Lost,"center");
+            yield return Wait(.28);Note("centered");
+        }
+        IEnumerator Drive(bool motion){
+            Require(link.Motion==motion&&link.Calibrated,"source");
+            run++;Note("start");Command("tap 3");
+            yield return Until(()=>Screen==State.Countdown,"grid");
+            PauseInput();yield return Wait(.72);Note("grid");Demand(0,1);
+            yield return Until(()=>Screen==State.Play,"go");
+            Note("go");
+            var car=Field<RallyCar>("car");
+            var driver=new EastDriver(Field<IRoadLine>("path"));
+            int held=1;
+            int pauses=0;
+            while(Screen==State.Play) {
+                Require(link.Motion==motion&&link.Connected&&!link.Lost&&link.Calibrated,"active");
+                var sight=driver.Observe(car,.74f);
+                EastDriver.React(sight,out float steer,out _,out _,false,1);
+                EastDriver.React(sight,out _,out float gas,out float brake,true,1,.52f);
+                held=gas>.5f?1:brake>.5f?2:0;
+                bool accelerating=pauses==0&&car.S>230&&link.Throttle>.8f&&Math.Abs(link.Steer)>.15f;
+                bool braking=pauses==1&&car.S>950&&link.Brake>.8f;
+                if(accelerating||braking){
+                    pauses++;Note("pause",0,accelerating?1:2);Command("tap 4");
+                    yield return Until(()=>Screen==State.Pause,"pause");
+                    Note("hold");
+                    yield return Wait(.45);
+                    PauseInput();yield return Wait(.28);
+                    Note("resume");Command("tap 3");
+                    yield return Until(()=>Screen==State.Play,"continue");
+                    yield return Wait(.2);Note("resumed");
+                    continue;
+                }
+                Note("drive",steer,held);
+                Demand(steer,held);
+                var until=Now+.100;
+                do{yield return null;}while(Now<until&&Screen==State.Play);
+            }
+            Require(Screen==State.Result&&pauses==2,"race or stops incomplete");
+            PauseInput();Note("result");
+            yield return Wait(.7);
+        }
+        IEnumerator Start(){
+            while(Now<1.4)yield return null;
+            game=UnityEngine.Object.FindAnyObjectByType<AltitudeGame>();
+            Require(game!=null&&Screen==State.Menu&&Field<bool>("testProfile"),"guest menu");
+            link=Field<PhoneLink>("phone");
+            Require(!link.Connected&&!link.QR,"fresh");
+            notes=new StreamWriter(new FileStream(Path.Combine(proof,"actions.tsv"),FileMode.CreateNew,FileAccess.Write,FileShare.Read));
+            notes.AutoFlush=true;notes.WriteLine("t\tframe\trun\taction\tscreen\tsport\ttick\tlinked\tcentered\tmotion\tdemand\theld\tsteer\tgas\tbrake");
+            keys=InputSystem.AddDevice<Keyboard>();yield return Wait(.16);Note("boot");
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.M));yield return Wait(.11);
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            yield return Until(()=>link.QR,"offer",10);
+            Note("pair");
+            int n=Barcode(null,0);
+            Require(n>=21&&n<=255&&link.QR.width==n,"size");
+            byte[] pixels=new byte[n*n*4];
+            Require(Barcode(pixels,pixels.Length)==n,"capture");
+            Write(new[]{(byte)n});Write(pixels);Array.Clear(pixels,0,pixels.Length);
+            yield return Until(()=>link.Connected&&!link.QR&&link.Motion,"handshake",12);
+            Note("online");yield return Wait(.34);
+            yield return Center();
+            yield return Drive(true);
+            if(two){
+                Note("switch");Command("switch");
+                yield return Until(()=>link.Connected&&!link.Motion,"switch");
+                yield return Wait(.64);
+                yield return Center();
+                yield return Drive(false);
+            }
+            Note("map");Command("tap 7");
+            yield return Until(()=>Screen==State.Menu,"map");yield return Wait(.4);
+            Command("tap 2");yield return Until(()=>Field<int>("sport")==1,"ski");yield return Wait(.4);
+            Note("ski");yield return Center();
+            Command("tap 1");yield return Until(()=>Field<int>("sport")==0,"return");yield return Wait(.4);
+            Note("return");yield return Center();
+            Note("close");
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.K));yield return Wait(.13);
+            InputSystem.QueueStateEvent(keys,new KeyboardState());yield return Wait(.24);
+            Require(!link.Connected&&!link.QR,"close");
+            Note("done");
+            notes.Dispose();notes=null;
+            Debug.Log("ALT paired race finished");
+            Application.Quit();
+        }
+    }
+}

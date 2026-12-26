@@ -1,0 +1,36 @@
+--- a/Assets/Altitude/Motion/AirTrack.cs
++++ b/Assets/Altitude/Motion/AirTrack.cs
+@@ -42,6 +42,7 @@
+             new SkyGate( 26,222,1349,112,194,413),
+             new SkyGate(-18,259,1620,111,231,451)
+         };
++        public static float PrecisionHeight(int gate)=>gate==0?9:gate==1?8:gate<8?13:21;
+         public const float StartZ=-692f,FinishZ=1620;
+         public static readonly Vector3 Start=new Vector3(7,32,StartZ);
+         public readonly ValleyFlight Craft=new ValleyFlight();
+--- a/Assets/Altitude/Motion/Scout.cs
++++ b/Assets/Altitude/Motion/Scout.cs
+@@ -16,6 +16,7 @@
+         float rotor,pan,tilt,roll,boost,minClear,clearance;
+         int accurate,revives;
+         bool recoverTest;
++        public override float HalfHeight=>Timed?AirTrack.PrecisionHeight(route.Next):base.HalfHeight;
+         public override Vector3 Beacon=>route.Target.Centre;
+         public override Vector3 Alternate=>route.Alternate;
+         public override float Altitude=>Plane.Position.y-surface(Plane.Position.x,Plane.Position.z);
+@@ -104,13 +105,14 @@
+                 if(crash){Hit=.92f;flags|=8;bump.Play(.65f,.52f);}
+             }else{
+                 int n=route.Next+1;
++                float half=HalfHeight;
+                 var pass=route.Advance(before);
+                 if(pass!=AirTrack.Transit.None){
+                     var q=route.LastCrossing;
+                     if(fork&&route.Outer)gate=HeadwaterTrack.Gate(n-AirTrack.Gates.Length-1,true);
+                     float err=Abs(q.y-gate.Centre.y);
+                     if(!fork&&alternate!=Vector3.zero)err=Min(err,Abs(q.y-alternate.y));
+-                    bool core=Abs(gate.Across(q))<=Width&&err<=HalfHeight;
++                    bool core=Abs(gate.Across(q))<=Width&&err<=half;
+                     bool inside=pass==AirTrack.Transit.Through;
+                     proof.Event(inside?"air-gate":"air-miss",$"n={n} tick={tick+1} x={q.x:R} y={q.y:R} z={q.z:R} inside={inside} core={core}");
+                     if(!inside){Failure="偏离航门";}

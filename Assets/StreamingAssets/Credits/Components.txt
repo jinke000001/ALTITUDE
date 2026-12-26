@@ -1,0 +1,15 @@
+ALTITUDE | 折云山
+
+原作项目使用下列源代码。随附各自的 MIT 许可、作者版权声明及免责条款。
+
+Mountain Game — Yiğit Sarp Avcı
+https://github.com/yigitsarpavci/mountain-game/blob/3a27a04c1f64eb1fe38af6ccc33cb5b763244b35/Assets/Game/Scripts/Air/WingsuitPhysics.cs
+WingsuitPhysics.cs preserved verbatim. ALTITUDE applies different command gains, course logic, landing and input outside of this class. No game scene, fonts, terrain, character or sound is taken from Mountain Game.
+See Mountain-Game-MIT.txt.
+
+Arcade Aircraft Physics — AliZarrar
+https://github.com/zarrar3d/ArcadeAircraftPhysics/tree/342383e89d0e998e7c3c43472eae09c146aa8864
+The fixed travel and rate-limited deflection of ControlSurface.cs is adapted as SurfaceServo.cs for a measured hinge, higher responsiveness, reset handling and ALTITUDE controls. The original input manager, aircraft forces, demo, camera, and HUD are not included.
+See ArcadeAircraftPhysics-MIT.txt.
+
+Surface textures and sky panoramas from Poly Haven, CC0 1.0. The associated list names all authors' asset pages and unmodified file URLs.

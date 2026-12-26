@@ -1,0 +1,83 @@
+        [DllImport("AltitudePhone")] static extern int sim_input(int motion);
+        [DllImport("AltitudePhone")] static extern int sim_connection();
+        static void DualRun(int gripSide) {
+            bool motion=true;
+            using var p=new PhoneLink();
+            var g=new AltitudeGame{phone=p,testProfile=true};
+            g.Select();
+            var k=Keyboard.current=new Keyboard();
+            void Key(Keyboard.Key key){
+                Time.realtimeSinceStartupAsDouble+=1.0/60;
+                key.wasPressedThisFrame=true;g.Update();key.wasPressedThisFrame=false;
+            }
+            void Frame(int action=0,int keys=0,double turn=0,double pitch=0){
+                Time.realtimeSinceStartupAsDouble+=1.0/60;
+                int status=sim_frame(1.0/60,action,keys,turn,pitch,motion?gripSide:0);
+                Expect(status>=0,"frame rejected");
+                g.Update();
+                Expect(sim_status()/100==(int)g.state && (sim_status()/10)%10==g.sport,"state synchronization");
+                Expect(sim_connection()==1 && p.Transport=="native" && p.Connected && !p.Lost && !g.showCode && g.phoneActive,"unexpected disconnect or new pairing");
+            }
+            void Tap(int code){
+                for(int i=0;i<7;i++)Frame();
+                Frame(code);
+            }
+            bool Neutral()=>g.axes.Turn==0&&g.axes.Pitch==0&&g.axes.Gas==0&&g.axes.Brake==0;
+            void ChangeInput(){
+                motion=!motion;
+                Expect(sim_input(motion?1:0)==1,"new source not accepted");
+                g.Update();
+                Expect(sim_connection()==1 && p.Motion==motion && !p.Calibrated && p.Connected && !p.Lost && Neutral()&&!g.showCode,"new choice disarmed, persistent connection");
+                Frame(keys:3,turn:.75,pitch:-.45);
+                Frame(8,1,.6,-.6);
+                Expect(!p.Calibrated&&Neutral(),"held pedal cannot arm");
+                Tap(3);
+                Expect(!p.Calibrated&&Neutral(),"continue before reset");
+                Key(k.enterKey);
+                Expect(!p.Calibrated&&Neutral(),"keyboard bypass");
+                Tap(8);
+                Expect(p.Calibrated&&Neutral(),"deliberate reset");
+            }
+            void Drive(){
+                for(int i=0;i<188;i++)Frame();
+                Frame(keys:1,turn:.69,pitch:-.62);
+                Expect(g.state==ScreenState.Play && g.source==(motion?"motion":"touch"),"applied axes source");
+                Expect(g.axes.Gas==1&&g.axes.Brake==0&&g.axes.Turn>.5f&&g.axes.Pitch<-.44f,"steering, pitch and throttle");
+                Frame(keys:2,turn:-.65,pitch:.73);
+                Expect(g.axes.Gas==0&&g.axes.Brake==1&&g.axes.Turn<-.45f&&g.axes.Pitch>.58f,"braking and reverse tilt");
+                Expect(sim_input(motion?0:1)==0,"switch denied during play");
+            }
+            Key(k.mKey);
+            Frame(-1);
+            foreach(int id in Routes) {
+                Expect(g.state==ScreenState.Menu&&g.sport==id,"selected route");
+                ChangeInput();
+                Expect(g.state==ScreenState.Menu,"menu preserved");
+                Tap(3);
+                if(id!=PadLab){
+                    Expect(sim_input(motion?0:1)==0,"switch denied in countdown");
+                    Frame();
+                }
+                Drive();
+                Frame(4,3,.65,.45);
+                Expect(g.state==ScreenState.Pause&&Neutral(),"pause on held controls");
+                int tick=g.tick;
+                ChangeInput();
+                Expect(g.tick==tick&&g.state==ScreenState.Lost,"await explicit resume without physics advance");
+                Tap(3);Drive();
+                if(id!=PadLab){
+                    g.FinishRun();
+                    ChangeInput();
+                    Expect(g.state==ScreenState.Result&&Neutral(),"results retained");
+                    Tap(6);Drive();
+                }
+                Tap(4);Tap(7);Tap(2);
+            }
+            Key(k.kKey);
+            Expect(!p.Connected && p.Transport=="none" && Neutral(),"close");
+            Key(k.tKey);
+            Expect(p.Transport=="web" && !p.Motion && g.showCode,"manual web pairing");
+            Key(k.kKey);
+            Expect(p.Transport=="none","web close");
+            Console.WriteLine($"PASS dual menu side {gripSide}: [{string.Join(',',Routes)}] in one simulated pairing, menu + pause + result toggles, both pedals and axes, explicit resume, no rolling swaps");
+        }

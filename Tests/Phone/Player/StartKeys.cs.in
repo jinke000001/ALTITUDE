@@ -1,0 +1,131 @@
+// Only in a new, local, test-only, guest Player with an in-memory controller.
+// Read observations without altering game state. Emit normal Unity key events.
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using Altitude;
+using State=Altitude.AltitudeGame.ScreenState;
+
+namespace AltitudeTests
+{
+    public sealed class StartPad:MonoBehaviour
+    {
+        const string proof=@"PROOF_DIR",data=@"TEST_DATA";
+        Keyboard keys;
+        double born,until;
+        AltitudeGame game;
+        string stage="starting";
+        StreamWriter notes;
+        static bool Once(string name,string value)
+        {
+            var a=Environment.GetCommandLineArgs();int p=Array.IndexOf(a,name);
+            return p>0 && p+1<a.Length && a[p+1]==value && Array.LastIndexOf(a,name)==p;
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Ready()
+        {
+            if(!Application.isBatchMode||!Once("-altGuest","1")||!Once("-altRecord","1")||
+                !Once("-altPadQA","1")||!Once("-altTell","0")||!Once("-altOut",proof)||
+                !Once("-altPadRouteMask","31")||Environment.GetCommandLineArgs().Contains("-altRun")||
+                Path.GetFullPath(typeof(StartPad).Assembly.Location)!=data){
+                Debug.LogError("ALT test fixture denied");Application.Quit(70);return;
+            }
+            var go=new GameObject("Offline virtual keyboard");
+            DontDestroyOnLoad(go);go.AddComponent<StartPad>().born=Time.realtimeSinceStartupAsDouble;
+        }
+        T Read<T>(string name)
+        {
+            var f=typeof(AltitudeGame).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic);
+            if(f==null)throw new InvalidOperationException("Required observation missing "+name);
+            return (T)f.GetValue(game);
+        }
+        State Screen=>Read<State>("state");
+        double Now=>Time.realtimeSinceStartupAsDouble-born;
+        void OnDestroy(){notes?.Dispose();}
+        void Emit(string label,params Key[] press)
+        {
+            stage=label;
+            notes.WriteLine(FormattableString.Invariant($"{Now:F6}\t{Time.frameCount}\t{label}\t{Screen}\t{Read<int>("sport")}\t{Read<int>("tick")}\t{Read<bool>("requireNeutral")}\t{string.Join("+",press)}"));
+            InputSystem.QueueStateEvent(keys,new KeyboardState(press));
+        }
+        void Update()
+        {
+            if(Now>153){
+                Debug.LogError("ALT key budget expired "+stage);
+                Application.Quit(76);enabled=false;
+            }
+        }
+        IEnumerator Hold(double duration)
+        {
+            double end=Now+duration;
+            int frame=Time.frameCount;
+            do{yield return null;}while(Now<end||Time.frameCount<frame+3);
+        }
+        IEnumerator Tap(string label,Key key)
+        {
+            Emit(label,key);yield return Hold(.09);Emit(label+"-up");yield return Hold(.11);
+        }
+        IEnumerator Start()
+        {
+            if(!typeof(StartPad).Assembly.Location.Equals(data,StringComparison.Ordinal)){Application.Quit(75);yield break;}
+            while(Now<1.5)yield return null;
+            game=UnityEngine.Object.FindAnyObjectByType<AltitudeGame>();
+            keys=InputSystem.AddDevice<Keyboard>();
+            notes=new StreamWriter(new FileStream(Path.Combine(proof,"actions.tsv"),FileMode.CreateNew,FileAccess.Write,FileShare.Read));
+            notes.AutoFlush=true;notes.WriteLine("time\tframe\taction\tstate\tsport\ttick\tneutral\tkeys");
+            Emit("boot");yield return Hold(.2);
+            yield return Tap("free",Key.Space);yield return Tap("timed",Key.Space);
+            yield return Tap("full",Key.L);yield return Tap("short",Key.L);
+            Emit("early",Key.W);yield return Hold(.16);
+            Emit("start",Key.Enter,Key.W);yield return Hold(.12);
+            Emit("stale-start",Key.W);while(Screen!=State.Play)yield return null;
+            yield return Hold(.36);
+            Emit("release-start");yield return Hold(.23);
+            Emit("accelerate",Key.W);yield return Hold(.98);
+            Emit("pause",Key.P,Key.W,Key.D);yield return Hold(.18);
+            Emit("stale-pause",Key.W,Key.D);yield return Hold(.39);
+            Emit("resume",Key.P,Key.W,Key.D);yield return Hold(.12);
+            Emit("stale-resume",Key.W,Key.D);yield return Hold(.35);
+            Emit("release-resume");yield return Hold(.18);
+            Emit("accelerate-left",Key.W,Key.A);yield return Hold(.42);
+            Emit("reset",Key.W,Key.A,Key.Backspace);yield return Hold(.09);
+            Emit("stale-reset",Key.W,Key.A);yield return Hold(.36);
+            Emit("release-reset");yield return Hold(.22);
+            Emit("accelerate-right",Key.W,Key.D);yield return Hold(.43);
+            Emit("retry",Key.W,Key.R);yield return Hold(.14);
+            Emit("release-retry");yield return Hold(.51);
+            Emit("launch",Key.W);
+            while(Screen!=State.Play)yield return null;
+            yield return Hold(.26);
+            var car=Read<RallyCar>("car");
+            var driver=new EastDriver(Read<IRoadLine>("path"));
+            // Sample a near road point and speed cards, then send only binary
+            // keys, at most 8 decisions per second. The car still uses Controls.
+            while(Screen==State.Play){
+                EastDriver.React(driver.Observe(car,.74f),out float x,out float g,out float b,true,1,.52f);
+                var a=new System.Collections.Generic.List<Key>(2);
+                if(x<-.5f)a.Add(Key.A);else if(x>.5f)a.Add(Key.D);
+                if(g>.5f)a.Add(Key.W);else if(b>.5f)a.Add(Key.S);
+                Emit("drive",a.ToArray());
+                until=Now+.125;
+                do{yield return null;}while(Now<until&&Screen==State.Play);
+            }
+            Emit("finish");yield return Hold(.65);
+            yield return Tap("rematch",Key.Enter);
+            yield return Hold(.46);
+            yield return Tap("hold-countdown",Key.P);
+            yield return Tap("map",Key.Tab);
+            yield return Tap("ski",Key.Digit2);
+            yield return Tap("return",Key.Digit1);
+            yield return Tap("close-map",Key.Tab);
+            Emit("done");yield return Hold(.35);
+            notes.Dispose();notes=null;
+            Debug.Log("ALT synthetic path ended");Application.Quit();
+        }
+    }
+}

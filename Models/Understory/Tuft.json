@@ -1,0 +1,23 @@
+{
+  "name": "Tuft",
+  "seed": 721336,
+  "vertices": 10908,
+  "faces": 5985,
+  "aspect": 1.4174,
+  "width": 512,
+  "height": 512,
+  "bounds": [
+    24,
+    15,
+    480,
+    511
+  ],
+  "bottom_center": 255,
+  "coverage": 0.232,
+  "mean_rgb": [
+    171.43,
+    129.07,
+    52.96
+  ],
+  "dark_edges": 0
+}

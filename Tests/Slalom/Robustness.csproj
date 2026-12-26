@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <UseAppHost>false</UseAppHost>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NuGetAudit>false</NuGetAudit>
+    <SkiFile Condition="'$(SkiFile)' == ''">../../Assets/Altitude/Slalom/SkiRun.cs</SkiFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Condition="'$(Variants)' != 'true'" Include="$(SkiFile)" Link="SkiRun.cs" />
+    <Compile Condition="'$(Trail)' == 'true'" Include="TrailCheck.cs" />
+    <Compile Include="Robustness.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Variants)' == 'true'">
+    <Compile Include="../../.work/Slalom/CandidateSki.cs" Link="SkiRun.cs" />
+    <Compile Include="Candidates.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(Variants)' == 'true'">
+    <DefineConstants>$(DefineConstants);SLOPE_CANDIDATES</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Trail)' == 'true'">
+    <DefineConstants>$(DefineConstants);SLOPE_TRAIL</DefineConstants>
+  </PropertyGroup>
+</Project>

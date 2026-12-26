@@ -1,0 +1,22 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}/.."
+v="$1"
+[[ "$v" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' && ! -d "Builds/$v" ]] || exit 1
+e="/Applications/Unity/Hub/Editor/$(awk '/^m_EditorVersion:/{print $2}' ProjectSettings/ProjectVersion.txt)/Unity.app/Contents/MacOS/Unity"
+[[ -x "$e" ]] || exit 2
+if [[ -e Temp/UnityLockfile ]] && lsof Temp/UnityLockfile >/dev/null 2>&1; then echo "Project already open";exit 4; fi
+mkdir -p "Evidence/$v"
+proof="$PWD/Evidence/$v/build-$(date +%H%M%S)"
+mkdir "$proof"
+printf '%s\n' "$v" > .work/build-id
+git rev-parse HEAD > "$proof/source.txt"
+git status --short >> "$proof/source.txt"
+find Assets Packages ProjectSettings -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 > "$proof/inputs.sha256"
+echo "$proof"
+"$e" -batchmode -projectPath "$PWD" -logFile "$proof/editor.log" -executeMethod "Altitude.Editor.SummitBuild.${2:-Mac}" -quit >"$proof/stdout" 2>&1 || {
+  rg 'error CS|Shader error|Exception|ALTITUDE|Build failed' "$proof/editor.log" | grep -vE 'Import|Assembly|Work|\.dll' | tail -18 | cut -c1-200; exit 1
+}
+grep 'ALTITUDE BUILT' "$proof/editor.log"
+Tools/mac-ready "$v" > "$proof/ready.log" 2>&1 || { tail -9 "$proof/ready.log";exit 5; }
+tail -5 "$proof/ready.log"

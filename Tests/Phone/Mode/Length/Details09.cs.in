@@ -1,0 +1,77 @@
+        const bool report=REPORT;
+        const int routeMask=MASK;
+        int reads=0;
+        void Route(int id,bool full,int screen=0) {
+            string[] names={"menu","countdown","play","pause","result","lost"};
+            p.SetState(names[screen],id,FULLARG);
+        }
+        void ExpectReport(int id,bool full,int screen=0) {
+            int selected=report && id<5 ? (full && ((routeMask & (1<<id))!=0)?2:1):0;
+            string expected=screen+"-"+id+"-"+selected;
+            long t=clock.ElapsedMilliseconds;
+            string found="";
+            do {
+                found=Reply("selected");
+                if(found==expected) { reads++;return; }
+                Pump(10);
+            } while(clock.ElapsedMilliseconds-t < 250);
+            Require(false,"route detail "+expected+" got "+found);
+        }
+        Pump(150);ExpectReport(3,true);
+        void Menu(int id) {
+            Route(id,false);
+            Pump(110);
+            ExpectReport(id,false);
+            Require((Reply("routes")=="available")==((routeMask & (1<<id))!=0),"length visibility");
+            if(((1<<id)&routeMask)==0)return;
+            Action(8,"calibrate");Action(11,"length");
+            Require(!p.Calibrated && neutral && !p.Lost,"change centered too early");
+            Pump(108);
+            // A submitted action may be rejected by the game. Do not
+            // show the long route until the Mac reports a real change.
+            ExpectReport(id,false);
+            Route(id,true);
+            ExpectReport(id,true);
+            Action(8,"calibrate");
+            Require(p.Calibrated&&neutral,"manual center");
+            Pump(130);
+            Route(id,false);
+            ExpectReport(id,false);
+            Require(p.Calibrated&&neutral,"keyboard length does not disturb untouched input");
+            Console.WriteLine($"PASS input={p.Motion} sport={id} short, no speculative toggle, confirmed full, restored.");
+        }
+        foreach(bool motion in new[]{true,false}) {
+            if(!motion) {
+                Require(Reply("switch")=="requested","same session touch");
+                Until("touch",()=>!p.Motion&&!p.Calibrated);
+                Pump(160);ExpectReport(3,true,3);
+                Route(3,true);
+            }
+            foreach(int id in new[]{0,1,2,3,4,6,5})Menu(id);
+            Route(3,true);Pump(128);
+            Action(8,"calibrate");Action(3,"ok");
+            Route(3,true,1);ExpectReport(3,true,1);
+            Route(3,true,2);ExpectReport(3,true,2);
+            Pump(164);
+            if(motion)Send("grip 25 -12");
+            else Send("stick 0.65 -0.56");
+            Send("pedal 1 1");
+            Until("steering",()=>p.Steer>.45&&p.Pitch<-.4&&p.Throttle==1);
+            long start=clock.ElapsedMilliseconds;
+            while(clock.ElapsedMilliseconds-start<3500){
+                Poll();
+                Require(p.Motion==motion && p.Connected && p.Calibrated && p.Throttle==1 && p.Steer>.45,"continuous input");
+                Thread.Sleep(8);
+            }
+            Send("pedal 1 0");
+            if(motion)Send("grip 0 0");else Send("stick 0 0");
+            Until("neutral",()=>neutral);
+            Route(3,true,3);ExpectReport(3,true,3);
+        }
+        Send("suspend");Until("lost",()=>p.Lost&&!p.Connected&&neutral);
+        Send("resume");Until("reconnect",()=>p.Lost&&p.Connected&&!p.Motion&&!p.Calibrated&&neutral);
+        Pump(128);ExpectReport(3,true,3);
+        Action(8,"calibrate");Action(3,"ok");
+        Route(3,true,2);ExpectReport(3,true,2);
+        Require(p.Calibrated && !p.Lost && p.Connected && neutral,"clean final continue");
+        Console.WriteLine($"PASS {reads} client statuses, report={report}, mask={routeMask}, pair stays private and explicit.");

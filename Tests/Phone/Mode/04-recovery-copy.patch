@@ -1,0 +1,197 @@
+diff --git a/Assets/Altitude/Interface/SummitUI.cs b/Assets/Altitude/Interface/SummitUI.cs
+--- a/Assets/Altitude/Interface/SummitUI.cs
++++ b/Assets/Altitude/Interface/SummitUI.cs
+@@ -61,6 +61,12 @@
+             Stroke(xx-12,y+25,11,10,2.7f,Color.white);
+             Stroke(xx-12,y+45,11,-10,2.7f,Color.white);
+         }
++        // Lost stays latched until a fresh center. It can be true after
++        // transport recovery, so use Connected to decide which step is next.
++        string PadWait=>phone.Connected?"请先回正":"等待重连";
++        string PadGuide=>!phone.Connected
++            ? "回到原手柄等待重连。若已失效，按 "+(phone.Transport=="web"?"T":"M")+" 重新配对。"
++            : phone.Motion?"横握手机，松开踏板，点「松手回正」。":"松开手指，点「松手回正」。";
+         void EnterMenu()
+         {
+             Shade();
+@@ -82,15 +88,15 @@
+                 float ey=y+353;
+                 Block(x,ey,539,1,Fade(Faint,.29f));
+                 Text(IsTimed?"计时挑战":"自由体验",x,ey+12,178,48,24,Ice);
+-                Text(phoneActive?"手机切换模式":"空格切换",x+165,ey+12,218,48,20,Faint);
++                Text(phoneActive?"点计时 / 自由":"空格切换",x+165,ey+12,218,48,20,Faint);
+                 if(IsTimed&&oldBest>0)Text("最佳    "+Clock(oldBest),x+300,ey+12,238,48,22,Paper,TextAnchor.MiddleRight);
+                 Block(x,ey+71,539,1,Fade(Faint,.29f));
+             }
+-            string ok=NeedCenter?"横握手机并回正":phoneActive?"手机上点出发":"回车    出发";
++            string ok=NeedCenter?PadWait:phoneActive?"手机上点出发":"回车    出发";
+             Button(x,y+486,303,ok);
+-            if(noticeLife>0)Text(notice,x+326,y+488,705,68,22,Ice,TextAnchor.MiddleLeft,false,true);
++            if(NeedCenter||noticeLife>0)Text(NeedCenter?PadGuide:notice,x+326,y+488,705,68,22,Ice,TextAnchor.MiddleLeft,false,true);
+             float by=sh-136;
+-            Text(phoneActive?"手机上左右选择":"←   →    选择路线",x,by-8,294,55,23,Bright);
++            Text(phoneActive?"点上一项或下一项":"←   →    选择路线",x,by-8,294,55,23,Bright);
+             for(int i=0;i<Routes.Length;i++){
+                 bool sel=i==routeIndex;
+                 Block(x+239+i*53,by+18,42,sel?5:2,sel?Flame:Fade(Faint,.47f));
+@@ -103,15 +109,15 @@
+             float x=98;
+             Shade();Mark(x,76);
+             bool lost=state==ScreenState.Lost;
+-            string title=lost?(!NeedCenter?"可以继续":phone.Connected?"等待回正":"连接中断"):"已暂停";
++            string title=NeedCenter?(phone.Connected?"等待回正":"连接中断"):lost?"可以继续":"已暂停";
+             float y=sh*.5f-202;
+             Text(Names[sport]+(sport!=PadLab?"     /     "+Clock(Score):""),x,y,761,56,27,Faint);
+             Text(title,x-4,y+51,850,120,79,Bright);
+-            string desc=lost?(!NeedCenter?"已重新回正，点继续返回赛道。":phone.Connected?"松开踏板，横握手机点回正，再点继续。":"计时已停。回到控制器，重连后请重新回正。"):Hint;
++            string desc=NeedCenter?PadGuide:lost?"已回正，点「继续」返回游戏。":Hint;
+             Text(desc,x,y+174,896,60,25,Faint);
+-            Button(x,y+276,326,NeedCenter?"等待手机":phoneActive?"手机上点继续":"回车    继续");
+-            if(noticeLife>0)Text(notice,x+356,y+277,681,65,23,Ice,TextAnchor.MiddleLeft,false,true);
+-            Text(phoneActive?"手机可重试或返回选项      K  改用键盘":"R  重试       Tab  选路线       T  触控       M  体感",x,y+375,810,64,24,Bright);
++            Button(x,y+276,326,NeedCenter?PadWait:phoneActive?"手机上点继续":"回车    继续");
++            if(phoneActive||noticeLife>0)Text(phoneActive?phone.Status:notice,x+356,y+277,681,65,23,Ice,TextAnchor.MiddleLeft,false,true);
++            Text(phoneActive?(NeedCenter?"K  改用键盘":"手机点重试或山图      K  改用键盘"):"R  重试       Tab  选路线       T  触控       M  体感",x,y+375,810,64,24,Bright);
+         }
+         void ResultCard()
+         {
+@@ -150,8 +156,8 @@
+             }
+             Row("碰撞与复位",hitCount+" 次碰撞",resets+" 次复位",resets==0);
+             if(NeedCenter){
+-                Text(phone.Connected&&!phone.Lost?"松开手指，点回正后再试。":"手机已断开。请重新连接并回正，或按 K 改用键盘。",x,ry+43,934,60,23,Bright);
+-                Text("Tab   选路线       T   触控       M   体感",x,ry+105,670,52,21,Faint);return;
++                Text(PadGuide,x,ry+43,934,60,23,Bright);
++                Text(phone.Status+"      K  改用键盘",x,ry+105,859,52,21,Faint);return;
+             }
+             Button(x,ry+45,305,phoneActive?"手机再来一次":"回车    再来一次");
+             Text(phoneActive?"手机返回山图":"Tab   山图",x+332,ry+46,286,67,24,Bright);
+@@ -171,7 +177,7 @@
+             Block(x-11,y-11,22,22,Fade(Ice,.35f));
+             Block(x+axes.Turn*221-8,y+axes.Pitch*221-8,16,16,Flame);
+             Center("转向   "+axes.Turn.ToString("+0.00;-0.00;0.00")+"          俯仰   "+axes.Pitch.ToString("+0.00;-0.00;0.00"),y+288,27,Paper);
+-            Center(NeedCenter?"请回正":phoneActive?"暂停后返回选项":"方向键测试      Tab  选路线      M  手机体感",y+368,22,Faint);
++            Center(NeedCenter?"请回正":phoneActive?"点暂停，再点山图换项":"方向键测试      Tab  选路线      M  手机体感",y+368,22,Faint);
+         }
+     }
+ }
+diff --git a/Assets/Altitude/Interface/MountainMap.cs b/Assets/Altitude/Interface/MountainMap.cs
+--- a/Assets/Altitude/Interface/MountainMap.cs
++++ b/Assets/Altitude/Interface/MountainMap.cs
+@@ -170,8 +170,8 @@
+             float bottom=y+582;
+             Text(Places[sport],x,bottom,653,57,26,Bright);
+             Text(sport>=PadLab?"练习  ·  不计时":IsTimed?"计时挑战"+(oldBest>0?"    "+Clock(oldBest):""):"自由体验",x,bottom+61,520,55,24,Ice);
+-            Button(x+289,bottom+54,244,NeedCenter?"等待回正":phoneActive?"手机出发":"回车   出发");
+-            Text(noticeLife>0?notice:phoneActive?"手机左右选择     山图返回近景":"←  →   选择      1 – 5   直达      Tab   看近景",x,sh-148,722,47,22,Paper);
++            Button(x+289,bottom+54,244,NeedCenter?PadWait:phoneActive?"手机上点出发":"回车   出发");
++            Text(NeedCenter?PadGuide:noticeLife>0?notice:phoneActive?"点上一项或下一项     点山图返回近景":"←  →   选择      1 – 5   直达      Tab   看近景",x,sh-148,722,47,22,Paper);
+             Text(phoneActive?phone.Status+"     K   改用键盘":"空格   切模式      T   触控      M   体感",x,sh-97,719,47,21,Faint);
+         }
+     }
+diff --git a/Assets/Altitude/Phone/PhoneLink.cs b/Assets/Altitude/Phone/PhoneLink.cs
+--- a/Assets/Altitude/Phone/PhoneLink.cs
++++ b/Assets/Altitude/Phone/PhoneLink.cs
+@@ -133,8 +133,8 @@
+             if ((flags & 16) != 0) Status = "未找到局域网，请连接 Wi-Fi 后重试";
+             else if ((flags & 32) != 0) Status = "连接码已过期，请重新生成";
+             else if ((flags & 64) != 0) Status = "无法启动连接，请检查本地网络权限";
+-            else if (Connected && !Calibrated) Status = Motion ? "请横握手机并点回正" : "请松开手指并点回正";
+-            else if (Lost) Status = "手机已断开，重连后请回正";
++            else if (Connected && (!Calibrated || Lost)) Status = Motion ? "体感已连接 · 待回正" : "触控已连接 · 待回正";
++            else if (Lost) Status = "手机已断开 · 等待重连";
+             else if (Connected && waitingForResetRelease) Status = "请松开踏板并回正";
+             else if (Connected) Status = Motion ? "体感已连接" : nativeChannel ? "手柄触控已连接" : "网页触控已连接";
+             else if (QR) Status = Motion ? "用折云山手柄 App 扫码" : "用相机扫码 · 仅限可信 Wi-Fi";
+diff --git a/Assets/Altitude/Core/AltitudeGame.cs b/Assets/Altitude/Core/AltitudeGame.cs
+--- a/Assets/Altitude/Core/AltitudeGame.cs
++++ b/Assets/Altitude/Core/AltitudeGame.cs
+@@ -144,7 +144,7 @@
+         void Resume()
+         {
+             if(state!=ScreenState.Pause&&state!=ScreenState.Lost)return;
+-            if(phoneActive&&(!phone.Connected||!phone.Calibrated||phone.Lost)){Alert("请在手机上回正");return;}
++            if(phoneActive&&(!phone.Connected||!phone.Calibrated||phone.Lost)){Alert(phone.Connected?"请先点「松手回正」":"请先重新连接手机");return;}
+             requireNeutral=true;Change(pausedStart?ScreenState.Countdown:ScreenState.Play);
+         }
+         void FinishRun()
+@@ -165,7 +165,7 @@
+             }
+             if(phone.Connected&&!wasConnected){
+                 showCode=false;phoneActive=true;Pause(!phone.Calibrated);
+-                Alert("请横握手机，松开手指后回正");
++                Alert(phone.Motion?"体感已连接":"触控已连接");
+             }
+             wasConnected=phone.Connected;
+             if(phoneActive && (phone.Lost||!phone.Connected||!phone.Calibrated) && state!=ScreenState.Lost)Pause(true);
+diff --git a/Assets/Altitude/Core/Trailhead.cs b/Assets/Altitude/Core/Trailhead.cs
+--- a/Assets/Altitude/Core/Trailhead.cs
++++ b/Assets/Altitude/Core/Trailhead.cs
+@@ -39,6 +39,15 @@
+             "左右转向      前后俯仰",
+             "横握转向      左手刹车      右手加速"
+         };
++        static readonly string[] Touch={
++            "左上滑动转向      左键刹车      右键油门",
++            "左右换刃      上推压刃      右键收身",
++            "左右滑动转向      右键压车      松开起跳",
++            "左右滚转      下拉抬头      上推俯冲",
++            "左右滑动转向      下拉抬头      过桥后按住开伞",
++            "左上滑动      下拉抬头      上推俯冲",
++            "左上滑动转向      左键刹车      右键油门"
++        };
+         int routeIndex;
+         bool menuDemo,firstRace=true;
+         int menuHops;
+@@ -49,7 +58,7 @@
+         int ScoreRules=>3;
+         string ScoreID=>$"best.{ScoreRules}.{sport}";
+         bool CanSave=>IsTimed&&!testProfile&&!log.Auto&&tape==null&&sport<PadLab;
+-        string Hint=>!phoneActive?Keys[sport]:Grip[sport];
++        string Hint=>!phoneActive?Keys[sport]:phone.Motion?Grip[sport]:Touch[sport];
+         bool NeedCenter=>phoneActive&&(!phone.Calibrated||phone.Lost||!phone.Connected);
+         bool previewed;
+         void LoadBest()
+@@ -116,7 +125,7 @@
+         }
+         void BeginSelected()
+         {
+-            if(NeedCenter){Alert("横握手机，松开手指后点回正");return;}
++            if(NeedCenter){Alert(phone.Connected?"请先点「松手回正」":"请先重新连接手机");return;}
+             if(!log.Auto&&!testProfile&&sport<PadLab){
+                 PlayerPrefs.SetInt("timing",playingForTime?1:0);
+                 PlayerPrefs.SetInt("sport",sport);
+@@ -152,7 +161,7 @@
+                 if(state==ScreenState.Pause)Resume();else Pause();return;
+             }
+             if(action=="ok"&&(state==ScreenState.Pause||state==ScreenState.Lost)){Resume();return;}
+-            if(NeedCenter||(state==ScreenState.Lost&&action!="retry")){Alert("重新连接并回正，或按 K 改用键盘");return;}
++            if(NeedCenter||(state==ScreenState.Lost&&action!="retry")){Alert(phone.Connected?"请先点「松手回正」":"请重连，或按 K 改用键盘");return;}
+             if(action=="retry"||(action=="ok"&&state==ScreenState.Result)){Restart(sport!=PadLab,true);return;}
+             if(action=="reset"&&state==ScreenState.Play)ResetCar();
+         }
+diff --git a/Assets/Altitude/Interface/Cockpit.cs b/Assets/Altitude/Interface/Cockpit.cs
+--- a/Assets/Altitude/Interface/Cockpit.cs
++++ b/Assets/Altitude/Interface/Cockpit.cs
+@@ -43,7 +43,7 @@
+         {
+             Block(0,0,sw,sh,Fade(Ink,.91f));
+             Center(phone.Motion?"折云山手柄   /   体感":"iPhone 相机   /   触控",sh*.5f-379,36,Paper);
+-            Center(phone.Motion?"先安装折云山手柄，在 App 内点「扫描体感连接码」":"两台设备连同一可信 Wi-Fi，用相机扫码后横握手机",sh*.5f-309,22,Ice);
++            Center(phone.Motion?"打开折云山手柄，点「扫描体感连接码」。未安装可按 T 试触控。":"用 iPhone 系统相机扫码，点开网页后横握手机。无需安装。",sh*.5f-309,22,Ice);
+             var qr=phone.QR;
+             if(qr){
+                 float side=Mathf.Floor(390*scale/qr.width)*qr.width/scale;
+@@ -51,8 +51,10 @@
+                 Block(x-13,y-13,side+26,side+26,Color.white);
+                 GUI.DrawTexture(new Rect(x,y,side,side),qr);
+             }
+-            Center(phone.Status,sh*.5f+224,27,Paper);
+-            Center("K  返回键盘     ·     T  刷新触控码     ·     M  刷新体感码",sh*.5f+308,21,Ice);
++            Center(phone.Status,sh*.5f+211,27,Paper);
++            string expiry=qr?"    ·    "+Math.Ceiling(phone.SecondsToExpiry).ToString("0")+" 秒内有效":"";
++            Center("两台设备连接同一可信 Wi-Fi"+expiry,sh*.5f+257,21,Paper);
++            Center("K  返回键盘     ·     T  生成触控码     ·     M  生成体感码",sh*.5f+308,21,Ice);
+         }
+         void Hud()
+         {

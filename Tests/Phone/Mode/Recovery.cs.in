@@ -1,0 +1,76 @@
+    static void ObserveStable(bool motion,int duration,bool centered,bool active) {
+        long t=clock.ElapsedMilliseconds;
+        while(clock.ElapsedMilliseconds-t<duration) {
+            Poll();
+            Require(p.Connected&&!p.Lost&&p.Motion==motion&&Transport()=="native"&&!p.QR,"unexpected source/session change");
+            Require(p.Calibrated==centered,"unexpected center state change");
+            if(active)Require(!p.WaitingForCenter&&p.Throttle==1&&p.Brake==0&&p.Steer>.45f&&p.Pitch<-.40f,
+                            "active touch did not survive quiet interval");
+            else Require(neutral,"old axes survived");
+            Require(p.TakeAction()==null,"stale action escaped");
+            Thread.Sleep(8);
+        }
+    }
+    static void ProtectedSwitch(bool toMotion) {
+        Require(Reply("switch")=="disabled","reject a live change");
+        p.SetState("pause",3);Pump(145);
+        // Send a valid retry. The Swift gate accepts it. Do not consume it
+        // yet. A single synchronous pair of taps exercises switch debounce.
+        Send("tap 6");Pump(44);
+        long queued=clock.ElapsedMilliseconds;
+        Require(Reply("double-swap")=="one","in-flight change requested twice");
+        Until("new disabled source",()=>p.Motion==toMotion&&!p.Calibrated);
+        Require(clock.ElapsedMilliseconds-queued<150,"slow switch makes stale queue test inconclusive");
+        Require(p.TakeAction()==null&&neutral,"pre-switch retry must not replay on the next source");
+        p.SetState("lost",3);
+        Send("tap 3");Pump(140);
+        ObserveStable(toMotion,290,false,false);
+        Console.WriteLine("PASS live switch refused, two near-equivalent requests made one change, old retry cleared, uncentered continue refused.");
+    }
+    static void Recovery() {
+        Require(typeof(PhoneLink).Assembly.GetName().Name=="Assembly-CSharp","wrong type provider");
+        Console.WriteLine("Runtime provider "+typeof(PhoneLink).Assembly.GetName().Name);
+        Center();Drive(true,0,0);
+        ProtectedSwitch(false);
+        // A motion sample arriving during touch must have no effect. Stop
+        // the test sensor after that and let MotionSession's own production
+        // timer provide touch samples through multiple reconnects.
+        Send("grip -39 14");Send("sample 0");
+        Center();Drive(false,1,0);
+        ObserveStable(false,1250,true,true);
+        for(int i=1;i<=3;i++) {
+            Require(Reply("switch")=="disabled","touch play must reject input changes");
+            long t=clock.ElapsedMilliseconds;
+            Send("suspend");
+            Until("silent and neutral",()=>p.Lost&&!p.Connected&&neutral);
+            long cleared=clock.ElapsedMilliseconds-t;
+            Require(cleared<500,"slow suspension");
+            p.SetState("lost",3);Pump(240);
+            Require(!p.Connected&&p.Lost&&!p.Calibrated&&neutral&&p.TakeAction()==null,"suspended state");
+            Send("resume");
+            Until("pending re-center",()=>p.Connected&&p.Lost&&!p.Calibrated);
+            Require(!p.Motion&&Transport()=="native"&&neutral&&!p.QR,"wrong transport or actions survived");
+            Send("tap 3");Send("pedal 1 1");Send("stick -1 1");Pump(280);
+            Require(p.Connected&&!p.Motion&&!p.Calibrated&&p.Lost&&neutral&&p.TakeAction()==null,"reconnect auto-resume");
+            // Hold a quiet stick for long enough to distinguish the actual
+            // touch timer from replayed samples or a 55 ms heartbeat.
+            Center();Drive(false,i+1,0);ObserveStable(false,1350,true,true);
+            Send("pedal 1 0");Send("stick 0 0");
+            Until("released",()=>neutral);ObserveStable(false,260,true,false);
+            Console.WriteLine($"PASS suspension {i} neutral ms={cleared}, same native touch, no new pairing, deliberate center then continue.");
+            Send("stick 0.65 -0.56");Send("pedal 1 1");
+            Until("still touch",()=>p.Steer>.45&&p.Pitch<-.40&&p.Throttle==1);
+        }
+        ProtectedSwitch(true);
+        // The motion source is still deliberately absent. A previous sensor
+        // sample or a timer from touch must not satisfy this calibration.
+        Send("tap 8");Pump(240);ObserveStable(true,340,false,false);
+        Send("sample 1");Center();Drive(true,6,0);
+        ObserveStable(true,380,true,true);
+        Console.WriteLine("PASS touch timer cannot arm stale motion. Live tilt restored only after fresh gravity, center and continue.");
+        p.SetState("pause",3);Pump(145);
+        Send("tap 6");Pump(50);
+        p.SetState("menu",4);Pump(80);
+        Require(!p.Calibrated&&neutral&&p.TakeAction()==null&&p.Motion&&p.Connected&&!p.Lost,"sport change must flush old retry");
+        Console.WriteLine("PASS old retry also discarded on sport change while still paired.");
+    }

@@ -1,0 +1,11 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h}/../.."
+[[ "$1" =~ '^[A-Za-z0-9_-]+$' ]] || exit 2
+u="/Applications/Unity/Hub/Editor/$(awk '/^m_EditorVersion:/{print $2}' ProjectSettings/ProjectVersion.txt)/Unity.app/Contents/Resources/Scripting/MonoBleedingEdge"
+folder=".work/Range/$1"
+mkdir -p .work/Range Evidence/Range
+mkdir "$folder" "Evidence/Range/$1"
+"$u/bin/mono" "$u/lib/mono/4.5/csc.exe" -nologo -langversion:latest -out:$folder/Groves.exe Assets/Altitude/World/GroveStream.cs Tests/Range/Groves.cs >"Evidence/Range/$1/compile.log" 2>&1
+"$u/bin/mono" "$folder/Groves.exe" Evidence/0.1.60/foundation/player.log >"Evidence/Range/$1/groves.log" 2>&1
+cat "Evidence/Range/$1/groves.log"

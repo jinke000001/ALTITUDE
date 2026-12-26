@@ -1,0 +1,69 @@
+--- a/Tools/Phone/Mac/InputGate.swift
++++ b/Tools/Phone/Mac/InputGate.swift
+@@ -140,12 +140,14 @@
+     private var lastSeq = 0
+     private var lastStamp = -1
+     private var floorTick = 1
++    private var menuTick = 1
+     private var echoTick = 0
+     private var waitingRelease = true
+-    private var lastActionTime = -Double.infinity
++    private var nextActionTime = -Double.infinity
+     private var actions: [(PadAction, Double)] = []
+     private var grip: NeutralGrip?
+     private var ticks = [Double](repeating: -.infinity, count: 16)
++    private let maxActionAge = 0.22
+     private let maxSilence = 0.22
+     private let maxEcho = 0.16
+ 
+@@ -185,7 +187,7 @@
+         motion=useMotion
+         invalidate(recenter:true)
+         lastRaw = -.infinity
+-        lastActionTime = -.infinity
++        nextActionTime = -.infinity
+         lastStamp = -1
+         problem = 0
+         return true
+@@ -239,7 +241,17 @@
+         check(time)
+         while !actions.isEmpty {
+             let (action, at) = actions.removeFirst()
+-            if time - at < 0.22 { return action.rawValue }
++            if time - at < maxActionAge {
++                if action == .length {
++                    // After a delayed poll insist on a new heartbeat and at
++                    // least one 60 Hz frame before accepting a menu edge.
++                    // Apply this barrier only to menu actions. The attached
++                    // controller can still switch input method immediately.
++                    menuTick = serial + 1
++                    nextActionTime = max(nextActionTime, time + 1.0 / 60.0)
++                }
++                return action.rawValue
++            }
+         }
+         return 0
+     }
+@@ -273,7 +285,12 @@
+         let released = f.keys == 0 && (motion || (f.x == 0 && f.y == 0))
+         if released { waitingRelease = false; if problem == 1 { problem = 0 } }
+         if f.action != .none && screen.allows(f.action, sport: sport) &&
+-            now - lastActionTime >= 0.085 && actions.count < 6 {
++            f.tick >= menuTick && now >= nextActionTime && actions.count < 6 {
++            // A queued route change must reach the game before another menu
++            // command (especially center) can discard it or re-arm play.
++            if let (first, at) = actions.first, first == .length, now - at < maxActionAge {
++                return true
++            }
+             if f.action == .length {
+                 guard lengthEnabled, routeMask & (1 << sport) != 0, !lost, released else { return true }
+                 // Same sport, different start. Drop queued starts and disarm
+@@ -297,7 +314,7 @@
+             if (!f.action.needsCenter && !relay) || (f.action == .ok && screen == .menu && !lost) || (calibrated && !lost && !waitingRelease) {
+                 event = f.action
+                 actions.append((event, now))
+-                lastActionTime = now
++                nextActionTime = now + 0.085
+             }
+         }
+ 

@@ -1,0 +1,50 @@
+--- a/Assets/Altitude/Motion/AirTrack.cs
++++ b/Assets/Altitude/Motion/AirTrack.cs
+@@ -78,7 +78,15 @@
+             // For a rescue past the bridge, leave the entire aircraft and
+             // follow camera clear of the steelwork before resuming.
+             if(Next==2)p.z+=38;
+-            Craft.Reset(p,new Vector3(0,0,Next==0?46:43));
++            // A restart after the third checkpoint must face open air, not
++            // the east buttress. This changes the departure pose only.
++            var departure=new Vector3(0,0,Next==0?46:43);
++            if(Next==3){
++                p.y=Gates[2].Centre.y+3;
++                var lane=Gates[3].Centre-p;lane.y=0;
++                departure=lane.normalized*43;
++            }
++            Craft.Reset(p,departure);
+             Clear();
+         }
+         public void Clear(){Turn=Pitch=released=0;Assisting=false;}
+@@ -97,7 +105,11 @@
+             float bump=Clamp01((cruise-c.Position.y)/Max(12,ahead)/.61f);
+             float assist=SmoothStep(0,1,InverseLerp(.10f,.52f,released));
+             if(c.Position.z<25||c.Velocity.z<12||Abs(Drift)>114)assist=0;
+-            float tilt=Lerp(pitch,Min(.78f,bump),assist);
++            // Support a gradual climb over water; the steeper waterfall
++            // climb needs the elevator. Manual commands retain priority.
++            float authority=Lerp(.78f,0.14f,SmoothStep(0,1,InverseLerp(92,191,c.Position.z))
++                            *(1-SmoothStep(0,1,InverseLerp(416,525,c.Position.z))));
++            float tilt=Lerp(pitch,Min(authority,bump),assist);
+             Assisting=assist*bump>.08f;
+             Pitch=MoveTowards(Pitch,Clamp(tilt,-1,1),dt*(digital?7.7f:11.6f));
+             c.Step(dt,Pitch,Turn,gas,brake);
+--- a/Assets/Altitude/Motion/Scout.cs
++++ b/Assets/Altitude/Motion/Scout.cs
+@@ -37,9 +37,13 @@
+                     if(route.Next==GateCount-1)return "越过冰舌，抵达源头";
+                     return null;
+                 }
+-                if(z< -525)return "松杆平飞    靠近河心可辅助爬升";
++                if(z< -525)return "沿河平飞    过桥后抬头爬升";
+                 if(z> -346&&z< -53)return "赤弓桥    穿拱或越桥";
+-                if(z>49&&z<178)return "三叠瀑    拉升";
++                if(z>49&&z<207&&Plane.Position.y<79)return "三叠瀑    抬头爬升";
++                if(route.Next==3&&z<413){
++                    if(Plane.Position.x> -3)return Plane.Position.y<96?"向左进入河谷    继续爬升":"沿河向左转弯";
++                    if(Plane.Position.y<96)return "抬头爬升    飞过瀑布";
++                }
+                 if(Abs(route.Drift)>63)return route.Drift>0?"向左回到河谷":"向右回到河谷";
+                 return null;
+             }

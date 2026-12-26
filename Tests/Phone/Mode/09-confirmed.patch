@@ -1,0 +1,402 @@
+diff --git a/Assets/Altitude/Phone/PhoneLink.cs b/Assets/Altitude/Phone/PhoneLink.cs
+--- a/Assets/Altitude/Phone/PhoneLink.cs
++++ b/Assets/Altitude/Phone/PhoneLink.cs
+@@ -43,6 +43,8 @@
+         // sports. Unknown masks and unmodified games default to off.
+         public int RouteMask { get; set; }
+         int activeRoutes;
++        // Negative means the host has never supplied a confirmed route.
++        int selectedRoutes = -1;
+         public bool Connected { get; private set; }
+         public bool Calibrated { get; private set; }
+         public bool Lost { get; private set; }
+@@ -89,6 +91,7 @@
+                 // Preserve the first four sports on plug-ins that ignore -2.
+                 az_state(-1, activeRoutes & 15);
+                 if ((activeRoutes & 16) != 0) az_state(-2, activeRoutes);
++                if (selectedRoutes >= 0) az_state(-3, selectedRoutes & activeRoutes);
+                 az_open(motion ? 2 : 0, currentScreen, currentSport);
+                 listening = true;
+                 Poll();
+@@ -166,6 +169,24 @@
+             if (code == 8) Poll();
+             if (code == 5 && InPlay) RequireRelease();
+             return code > 0 && code < Actions.Length ? Actions[code] : null;
++        }
++
++        /// <summary>Publish only the course the game has actually loaded.</summary>
++        public void SetState(string screen, int sport, bool full)
++        {
++            if (sport < 0 || sport > 6 || Array.IndexOf(Screens, screen) < 0) return;
++            int selected = Math.Max(0, selectedRoutes);
++            if (sport < 5)
++            {
++                int bit = 1 << sport;
++                selected = full ? selected | bit : selected & ~bit;
++            }
++            if (selected != selectedRoutes)
++            {
++                selectedRoutes = selected;
++                if (listening) az_state(-3, selected & activeRoutes);
++            }
++            SetState(screen, sport);
+         }
+ 
+         public void SetState(string screen, int sport)
+diff --git a/Tools/Phone/Mac/NativeBridge.swift b/Tools/Phone/Mac/NativeBridge.swift
+--- a/Tools/Phone/Mac/NativeBridge.swift
++++ b/Tools/Phone/Mac/NativeBridge.swift
+@@ -7,6 +7,7 @@
+ private var trace: TraceBuffer?
+ // One-shot capability, consumed before listening. Legacy C# never sets it.
+ private var nextRouteMask: Int?
++private var nextSelection: Int?
+ 
+ @_cdecl("az_open")
+ public func az_open(_ motion: Int32, _ screen: Int32, _ sport: Int32) {
+@@ -19,7 +20,9 @@
+         // the game explicitly understands dynamic input-source bit 128.
+         next.gate.allowSwitch = motion==2
+         next.gate.routeMask = nextRouteMask ?? 0
++        next.gate.selectedRoutes = nextSelection
+         nextRouteMask = nil
++        nextSelection = nil
+         host = next
+         next.gate.onSample = { sample in trace?.push(sample) }
+         next.start(on: LocalAddress.choose())
+@@ -32,6 +35,7 @@
+         host?.stop()
+         host = nil
+         nextRouteMask = nil
++        nextSelection = nil
+         trace = nil
+     }
+ }
+@@ -39,7 +43,12 @@
+ @_cdecl("az_state")
+ public func az_state(_ screen: Int32, _ sport: Int32) {
+     if screen == -1 {
+-        receiver.sync { if host == nil { nextRouteMask = (0...15).contains(sport) ? Int(sport) : nil } }
++        receiver.sync {
++            if host == nil {
++                nextRouteMask = (0...15).contains(sport) ? Int(sport) : nil
++                nextSelection = nil
++            }
++        }
+         return
+     }
+     if screen == -2 {
+@@ -48,6 +57,22 @@
+         receiver.sync {
+             if host == nil, let base = nextRouteMask, base < 16, Int(sport) == base + 16 {
+                 nextRouteMask = Int(sport)
++            }
++        }
++        return
++    }
++    if screen == -3 {
++        // Negotiated at open only. Updating the selection never changes the
++        // authorization mask, sends a new packet, or blocks the input stream.
++        receiver.sync {
++            let value = Int(sport)
++            guard (0...31).contains(value) else { return }
++            if let host {
++                if host.gate.selectedRoutes != nil && value & ~host.gate.routeMask == 0 {
++                    host.gate.selectedRoutes = value
++                }
++            } else if let mask = nextRouteMask, value & ~mask == 0 {
++                nextSelection = value
+             }
+         }
+         return
+diff --git a/Tools/Phone/Mac/InputGate.swift b/Tools/Phone/Mac/InputGate.swift
+--- a/Tools/Phone/Mac/InputGate.swift
++++ b/Tools/Phone/Mac/InputGate.swift
+@@ -118,6 +118,8 @@
+     let native: Bool
+     var allowSwitch=false
+     var routeMask=0
++    var selectedRoutes: Int?
++    private var reportsRoute=false
+     private var acceptedRoutes=0
+     var lengthEnabled: Bool { acceptedRoutes != 0 }
+     private(set) var dual=false
+@@ -161,10 +163,11 @@
+         self.sport = sport
+     }
+ 
+-    func attach(_ time: Double, negotiated: Bool = false, length: Bool = false, wing: Bool = false) {
++    func attach(_ time: Double, negotiated: Bool = false, length: Bool = false, wing: Bool = false, route: Bool = false) {
+         dual = native && allowSwitch && negotiated
+         // A reconnect may be an older client. Limit access to the bits
+         // negotiated for this connection, including after an input switch.
++        reportsRoute = route && selectedRoutes != nil && (!native || dual)
+         let canChoose = (1...31).contains(routeMask) && length && (!native || dual)
+         acceptedRoutes = canChoose ? routeMask & (wing ? 31 : 15) : 0
+         if !dual { motion = native }
+@@ -238,7 +241,12 @@
+         serial += 1
+         ticks[serial % ticks.count] = time
+         let head = "h|\(serial)|\(screen.rawValue)|\(sport)|\(calibrated ? 1 : 0)|\(lost ? 1 : 0)|\(Int(axes.steer * 1000))|\(Int(axes.pitch * 1000))|\(problem)"
+-        return dual ? head+"|2|"+(motion ? "1" : "0") : head
++        let message = dual ? head+"|2|"+(motion ? "1" : "0") : head
++        guard reportsRoute, let selectedRoutes else { return message }
++        // Two extra bytes on the existing heartbeat only. The uplink,
++        // sampling cadence and legacy response format remain identical.
++        let full = selectedRoutes & acceptedRoutes & (1 << sport) != 0
++        return message + (sport >= 5 ? "|0" : full ? "|2" : "|1")
+     }
+ 
+     func take(_ time: Double) -> Int {
+diff --git a/Tools/Phone/Mac/PhoneServer.swift b/Tools/Phone/Mac/PhoneServer.swift
+--- a/Tools/Phone/Mac/PhoneServer.swift
++++ b/Tools/Phone/Mac/PhoneServer.swift
+@@ -79,6 +79,7 @@
+         let allowedOrigin = origin
+         let allowSwitch = native && gate.allowSwitch
+         let routeMask = gate.routeMask
++        let confirmsRoute = gate.selectedRoutes != nil
+         ws.setClientRequestHandler(queue) { _, headers in
+             let origins = headers.filter { $0.name.lowercased() == "origin" }
+             let valid = native || (origins.count == 1 && origins[0].value == allowedOrigin)
+@@ -90,6 +91,7 @@
+             let base = routeMask & 15
+             if both && base>0 { replies?.append(("X-Altitude-Length",String(base))) }
+             if both && routeMask & 16 != 0 { replies?.append(("X-Altitude-Wing","1")) }
++            if both && confirmsRoute { replies?.append(("X-Altitude-Route","1")) }
+             return NWProtocolWebSocket.Response(status: valid ? .accept : .reject, subprotocol: nil, additionalHeaders:replies)
+         }
+         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+@@ -139,7 +141,8 @@
+     private func buildResponse(host: String, port: NWEndpoint.Port) {
+         let endpoint = "ws://\(host):\(port.rawValue)"
+         let page = PadAssets.page.replacingOccurrences(of: "__PAD_SOCKET__", with: endpoint)
+-        let body = Data(page.replacingOccurrences(of: "__PAD_LENGTH__", with: String(gate.routeMask)).utf8)
++        let supported = page.replacingOccurrences(of: "__PAD_LENGTH__", with: String(gate.routeMask))
++        let body = Data(supported.replacingOccurrences(of: "__PAD_ROUTE__", with: gate.selectedRoutes == nil ? "0" : "1").utf8)
+         let policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src \(endpoint); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+         let header = ["HTTP/1.1 200 OK", "Content-Type: text/html; charset=utf-8", "Cache-Control: no-store",
+                       "Content-Length: \(body.count)", "Connection: close", "Referrer-Policy: no-referrer",
+@@ -220,8 +223,9 @@
+ 
+     private func authorize(_ peer: NWConnection, message: String, at: Double) -> Bool {
+         let fields = message.split(separator: "|", omittingEmptySubsequences: false)
+-        let wing = gate.routeMask & 16 != 0 && fields.first == (gate.native ? "a2w" : "a1w")
+-        let length = wing || (gate.routeMask & 15 != 0 && fields.first == (gate.native ? "a2l" : "a1l"))
++        let route = gate.selectedRoutes != nil && fields.first == (gate.native ? "a2r" : "a1r")
++        let wing = gate.routeMask & 16 != 0 && (route || fields.first == (gate.native ? "a2w" : "a1w"))
++        let length = route || wing || (gate.routeMask & 15 != 0 && fields.first == (gate.native ? "a2l" : "a1l"))
+         let dual = gate.native && gate.allowSwitch && (fields.first=="a2" || length)
+         guard fields.count == 3, fields[0] == "a1" || dual || (!gate.native && length),
+               LinkTransport.validHex(fields[2], length: 32),
+@@ -250,7 +254,7 @@
+         current = peer
+         burstStart = at
+         burstCount = 0
+-        gate.attach(at,negotiated:dual,length:length,wing:wing)
++        gate.attach(at,negotiated:dual,length:length,wing:wing,route:route)
+         sendHeartbeat()
+         return true
+     }
+diff --git a/Tools/Phone/iOS/AltitudePad/MotionSession.swift b/Tools/Phone/iOS/AltitudePad/MotionSession.swift
+--- a/Tools/Phone/iOS/AltitudePad/MotionSession.swift
++++ b/Tools/Phone/iOS/AltitudePad/MotionSession.swift
+@@ -29,6 +29,8 @@
+     var issue = 0
+     var dual = false
+     var routeMask = 0
++    // 0 means a practice site or an older paired host with no route report.
++    var reportedRoute = 0
+     static func negotiatedRoutes(dual:Bool, base:[String], wing:[String]) -> Int {
+         guard dual else { return 0 }
+         var mask = 0
+@@ -44,6 +46,22 @@
+     var motion = true
+     var live: Bool { (screen == 1 || screen == 2) && centered && !lost }
+     init() {}
++    init?(_ payload:[Int], mask:Int, reportsRoute:Bool) {
++        guard (0...31).contains(mask) else { return nil }
++        var fields=payload
++        var selected=0
++        if reportsRoute {
++            guard fields.count==11 else { return nil }
++            selected=fields.removeLast()
++        }
++        self.init(fields)
++        routeMask=mask
++        if reportsRoute {
++            guard sport<5 ? (1...2).contains(selected) : selected==0,
++                  selected != 2 || mask & (1 << sport) != 0 else { return nil }
++            reportedRoute=selected
++        }
++    }
+     init?(_ fields: [Int]) {
+         if fields.count==10 {
+             guard fields[8]==2,(0...1).contains(fields[9]) else {return nil}
+@@ -74,6 +92,7 @@
+     private var switchingUntil = -Double.infinity
+     private var dual = false
+     private var routeMask = 0
++    private var reportsRoute = false
+     private var nextTry = 0.0
+     private var retries = 0
+     private var offlineSince = 0.0
+@@ -196,8 +215,11 @@
+                 let routes=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-length"} ?? []
+                 let wing=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-wing"} ?? []
+                 self.routeMask=PadDisplay.negotiatedRoutes(dual:self.dual,base:routes.map{$0.1},wing:wing.map{$0.1})
++                let route=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-route"} ?? []
++                self.reportsRoute=self.dual && route.count==1 && route[0].1=="1"
+                 self.read(peer)
+-                self.transmit((self.routeMask & 16 != 0 ? "a2w" : self.routeMask>0 ? "a2l" : self.dual ? "a2" : "a1")+"|motion|\(self.clientID)", peer)
++                let version = self.reportsRoute ? "a2r" : self.routeMask & 16 != 0 ? "a2w" : self.routeMask>0 ? "a2l" : self.dual ? "a2" : "a1"
++                self.transmit(version+"|motion|\(self.clientID)", peer)
+             case .failed, .waiting:
+                 if peer.currentPath?.unsatisfiedReason == .localNetworkDenied {
+                     self.resetLink()
+@@ -238,11 +260,11 @@
+             if message == "wait" { self.retry(); return }
+             let f = message.split(separator: "|", omittingEmptySubsequences: false)
+             let values = f.dropFirst().compactMap { Int($0) }
+-            guard f.count == (self.dual ? 11 : 9), f[0]=="h", values.count==f.count-1,
+-                  var status = PadDisplay(values), status.dual==self.dual, values[0] > self.tick else {
++            guard f.count == (self.reportsRoute ? 12 : self.dual ? 11 : 9), f[0]=="h", values.count==f.count-1,
++                  let status = PadDisplay(values,mask:self.routeMask,reportsRoute:self.reportsRoute),
++                  status.dual==self.dual, values[0] > self.tick else {
+                 self.expire(); return
+             }
+-            status.routeMask=self.routeMask
+             let switched = self.display.motion != status.motion
+             if switched {
+                 self.stopStick()
+diff --git a/Tools/Phone/iOS/AltitudePad/PadViews.swift b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+--- a/Tools/Phone/iOS/AltitudePad/PadViews.swift
++++ b/Tools/Phone/iOS/AltitudePad/PadViews.swift
+@@ -323,6 +323,37 @@
+ 
+     private var sport: SportLabel { SportLabel.all[display.sport] }
+     private var menu: Bool { display.screen == 0 }
++    private var routeName: String {
++        if display.reportedRoute==2 {
++            switch display.sport {
++            case 2:return "西坡环线"
++            case 4:return "双岸归航"
++            default:break
++            }
++        }
++        return sport.route
++    }
++    private var lineTitle: String {
++        if display.reportedRoute==0 { return "选择运动" }
++        let full=display.reportedRoute==2
++        switch display.sport {
++        case 0:return full ? "全程 · 14.56 km" : "短线 · 1.79 km"
++        case 1:return full ? "全程 · 6.41 km" : "短线 · 1.15 km"
++        default:return full ? "全程" : "短线"
++        }
++    }
++    private var destination: String {
++        guard menu && display.reportedRoute>0 else { return routeName }
++        let full=display.reportedRoute==2
++        switch display.sport {
++        case 0:return full ? "东山口 → 白石村" : "望桥台 → 白石村"
++        case 1:return full ? "北脊风口 → 雪鞍站" : "北坡雪碗 → 雪鞍站"
++        case 2:return "雪鞍站 → 西桥头"
++        case 3:return full ? "回青湖 → 冰川源头" : "回青湖 → 冰川谷口"
++        case 4:return "石门崖 → 湖西草甸"
++        default:return routeName
++        }
++    }
+     private var finished: Bool { display.screen == 4 }
+     private var relay: Bool { display.dual && finished && display.sport == 1 }
+     private var sensitivity: String { ["稳健", "标准", "敏捷"][level] }
+@@ -374,7 +405,7 @@
+             VStack(spacing:gap) {
+                 HStack(spacing:14) {
+                     AltitudeMark()
+-                    Text(sport.name + "  /  " + (display.live ? instruction : display.offersLength ? "看 Mac 确认线路" : sport.route))
++                    Text(sport.name + "  /  " + (display.live ? instruction : display.reportedRoute==0 && display.offersLength ? "看 Mac 确认线路" : routeName))
+                         .font(.system(size:13,weight:.medium)).minimumScaleFactor(0.76).foregroundStyle(Ink.smoke)
+                     Spacer(minLength: 2)
+                     Circle().fill(display.centered ? Ink.mint : Ink.orange).frame(width:7,height:7)
+@@ -430,9 +461,9 @@
+                         ZStack(alignment:.leading) {
+                             Ridge()
+                             VStack(alignment:.leading,spacing:5) {
+-                                Text((!display.centered && gripHint != nil) || display.issue == 2 ? "请调整握姿" : display.issue == 3 ? "动作信号中断" : display.lost ? "连接已恢复" : menu ? "选择运动" : finished ? "已完赛" : "已暂停")
++                                Text((!display.centered && gripHint != nil) || display.issue == 2 ? "请调整握姿" : display.issue == 3 ? "动作信号中断" : display.lost ? "连接已恢复" : menu ? lineTitle : finished ? "已完赛" : "已暂停")
+                                     .font(.system(size:13,weight:.semibold)).foregroundStyle(Color(red:1,green:0.75,blue:0.56))
+-                                Text(sport.route).font(.system(size:compact ? 24 : 32,weight:.bold))
++                                Text(destination).font(.system(size:compact ? 24 : 32,weight:.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                                 Text(hint).font(.system(size:14,weight:.medium)).lineLimit(1).minimumScaleFactor(0.7)
+                                     .foregroundStyle(!display.centered && gripHint != nil ? Color(red:1,green:0.79,blue:0.47) : Ink.paper)
+                             }.padding(.horizontal, 15).foregroundStyle(Ink.paper)
+diff --git a/Tools/Phone/Web/Controller.html b/Tools/Phone/Web/Controller.html
+--- a/Tools/Phone/Web/Controller.html
++++ b/Tools/Phone/Web/Controller.html
+@@ -131,6 +131,15 @@
+   $('turn').textContent=title; $('portraitHelp').textContent=detail;
+ }
+ const routeMask=Number('__PAD_LENGTH__');
++const reportsRoute=Number('__PAD_ROUTE__')===1;
++let reportedRoute=0;
++const lines=[
++  ['望桥台 → 白石村','东山口 → 白石村','1.79 km','14.56 km'],
++  ['北坡雪碗 → 雪鞍站','北脊风口 → 雪鞍站','1.15 km','6.41 km'],
++  ['雪鞍站 → 西桥头','雪鞍站 → 西桥头'],
++  ['回青湖 → 冰川谷口','回青湖 → 冰川源头'],
++  ['石门崖 → 湖西草甸','石门崖 → 湖西草甸']
++];
+ const hasLength=Number.isInteger(routeMask)&&routeMask>0&&routeMask<=31;
+ function offersLength(){return hasLength&&screen===0&&sport>=0&&sport<5&&(routeMask&(1<<sport))!==0}
+ function draw(){
+@@ -141,7 +150,10 @@
+   $('play').hidden=!inPlay;$('sheet').hidden=inPlay;
+   $('connection').className=centered?'':'wait';
+   $('connection').textContent=centered?'触控已连接 · 已回正':'触控已连接 · 请回正';
+-  $('route').textContent=v[0]+'  /  '+(offersLength()?'看 Mac 确认线路':v[1]);
++  const full=reportedRoute===2;
++  const line=reportedRoute?lines[sport]:null;
++  const name=full&&sport===2?'西坡环线':full&&sport===4?'双岸归航':v[1];
++  $('route').textContent=v[0]+'  /  '+(!line&&offersLength()?'看 Mac 确认线路':name);
+   $('turn').textContent='横过来，双手握住';
+   $('portraitHelp').textContent='若画面没有旋转，请检查竖屏锁定。触控模式无需动作权限。';
+   $('brake').firstElementChild.textContent=v[2];$('gas').firstElementChild.textContent=v[3];
+@@ -152,8 +164,10 @@
+   $('reset').disabled=screen===1;
+   $('reset').textContent=screen===1?'准备出发':['回到路上','回到雪道','回到赛道','复飞','重置位置','重置位置','回到路上'][sport];
+   const menu=screen===0, end=screen===4, relay=end&&sport===1;
+-  $('title').textContent=v[1];
+-  $('stage').textContent=lost?'连接已恢复':menu?'选择运动':end?'已完赛':'已暂停';
++  $('title').textContent=menu&&line?line[full?1:0]:name;
++  const km=line?.[full?3:2];
++  const selection=line?(full?'全程':'短线')+(km?' · '+km:''):'选择运动';
++  $('stage').textContent=lost?'连接已恢复':menu?selection:end?'已完赛':'已暂停';
+   if(issue===1)$('hint').textContent='先松开所有按键';
+   else if(!centered)$('hint').textContent=menu&&!lost?'选好运动，点「松手回正」':'松开手指后，点回正';
+   else $('hint').textContent=menu?v[4]+' · '+v[5]:relay?'雪鞍站换车 · 金松木道':end?'回看成绩，再跑一次':'确认准备好再继续';
+@@ -202,18 +216,20 @@
+   if(!/^[0-9a-f]{64}$/.test(secret)){stop('连接码无效','请在 Mac 重新生成连接码，再用相机扫码。');return}
+   const peer=new WebSocket('__PAD_SOCKET__');
+   ws=peer;seq=0;tick=0;latest=performance.now();
+-  peer.onopen=()=>{if(peer===ws)peer.send((hasLength&&routeMask>=16?'a1w|':hasLength?'a1l|':'a1|')+secret+'|'+id)};
++  peer.onopen=()=>{if(peer===ws)peer.send((reportsRoute?'a1r|':hasLength&&routeMask>=16?'a1w|':hasLength?'a1l|':'a1|')+secret+'|'+id)};
+   peer.onclose=()=>{if(peer===ws)disconnect()};
+   peer.onerror=()=>{if(peer===ws)disconnect()};
+   peer.onmessage=e=>{
+     if(ws!==peer)return;
+     if(e.data==='wait'){disconnect();return}
+     if(['busy','expired','invalid'].includes(e.data)){stop('本次连接码已使用或失效','请在 Mac 重新生成连接码。');return}
+-    const f=e.data.split('|'); if(f.length!==9||f[0]!=='h')return;
+-    const [n,s,r,c,l,,,p]=f.slice(1).map(Number);
++    const f=e.data.split('|'); if(f.length!==(reportsRoute?10:9)||f[0]!=='h')return;
++    const [n,s,r,c,l,,,p,a=0]=f.slice(1).map(Number);
+     if(!sports[r]||n<=tick)return;
++    if(reportsRoute&&((r<5?a!==1&&a!==2:a!==0)||(a===2&&!(routeMask&(1<<r)))))return;
+     const moved=s!==screen||r!==sport;
+-    const changed=!tick||moved||centered!==!!c||lost!==!!l||issue!==p;
++    const changed=!tick||moved||centered!==!!c||lost!==!!l||issue!==p||a!==reportedRoute;
++    reportedRoute=a;
+     if((moved&&!(screen===1&&s===2&&sport===r))||!c||l)neutral();
+     screen=s;sport=r;centered=!!c;lost=!!l;issue=p;tick=n;latest=performance.now();seen=true;attempt=0;
+     if(changed)draw();

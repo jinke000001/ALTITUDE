@@ -1,0 +1,20 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}/.."
+export UNITY_PROJECT_PATH="$PWD"
+case "${1:-status}" in
+  status) unity status ;;
+  list) unity command --project-path "$PWD" --detail compact ;;
+  compile) unity recompile "$PWD" ;;
+  play|stop)
+    if [[ "$1" == play ]]; then op=start; else op=stop; fi
+    unity command --project-path "$PWD" --wait editor.playmode "$op" ;;
+  capture) unity command --project-path "$PWD" capture game_view --output-path "$2" --source "${3:-screen}" --width 1920 --height 1080 ;;
+  create|move|reopen|configure|mac|enablerally)
+    case "$1" in
+      enablerally) fun=EnableRally ;;
+      *) fun="${(C)1}" ;;
+    esac
+    unity command --project-path "$PWD" --timeout 900 script eval --code "Altitude.Editor.SummitBuild.$fun();" ;;
+  *) shift; unity command --project-path "$PWD" "$@" ;;
+esac

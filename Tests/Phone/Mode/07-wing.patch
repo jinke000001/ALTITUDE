@@ -1,0 +1,263 @@
+diff --git a/Assets/Altitude/Phone/PhoneLink.cs b/Assets/Altitude/Phone/PhoneLink.cs
+--- a/Assets/Altitude/Phone/PhoneLink.cs
++++ b/Assets/Altitude/Phone/PhoneLink.cs
+@@ -39,8 +39,8 @@
+             return az_samples(rows, rows.Length);
+         }
+ 
+-        // Set once before Open. Bits 0...3 enable full routes for the first
+-        // four sports. Unknown masks and unmodified games default to off.
++        // Set once before Open. Bits 0...4 enable full routes for the five
++        // sports. Unknown masks and unmodified games default to off.
+         public int RouteMask { get; set; }
+         int activeRoutes;
+         public bool Connected { get; private set; }
+@@ -85,8 +85,10 @@
+             {
+                 // Announce route selection before opening the listener. Older
+                 // plug-ins ignore the reserved, non-screen state.
+-                activeRoutes = RouteMask >= 0 && RouteMask <= 15 ? RouteMask : 0;
+-                az_state(-1, activeRoutes);
++                activeRoutes = RouteMask >= 0 && RouteMask <= 31 ? RouteMask : 0;
++                // Preserve the first four sports on plug-ins that ignore -2.
++                az_state(-1, activeRoutes & 15);
++                if ((activeRoutes & 16) != 0) az_state(-2, activeRoutes);
+                 az_open(motion ? 2 : 0, currentScreen, currentSport);
+                 listening = true;
+                 Poll();
+@@ -157,7 +159,7 @@
+             // Refresh that edge so the HUD never reports a stale failed center.
+             if (code == 11) {
+                 Poll();
+-                return currentScreen == 0 && currentSport < 4 && (activeRoutes & (1 << currentSport)) != 0
++                return currentScreen == 0 && currentSport < 5 && (activeRoutes & (1 << currentSport)) != 0
+                     && Connected && !Lost && !Calibrated
+                     ? "length" : null;
+             }
+diff --git a/Tools/Phone/Mac/NativeBridge.swift b/Tools/Phone/Mac/NativeBridge.swift
+--- a/Tools/Phone/Mac/NativeBridge.swift
++++ b/Tools/Phone/Mac/NativeBridge.swift
+@@ -6,7 +6,7 @@
+ private var host: PhoneServer?
+ private var trace: TraceBuffer?
+ // One-shot capability, consumed before listening. Legacy C# never sets it.
+-private var nextRouteMask = 0
++private var nextRouteMask: Int?
+ 
+ @_cdecl("az_open")
+ public func az_open(_ motion: Int32, _ screen: Int32, _ sport: Int32) {
+@@ -18,8 +18,8 @@
+         // The old C# bridge opens motion=1. Advertise version 2 only when
+         // the game explicitly understands dynamic input-source bit 128.
+         next.gate.allowSwitch = motion==2
+-        next.gate.routeMask = nextRouteMask
+-        nextRouteMask = 0
++        next.gate.routeMask = nextRouteMask ?? 0
++        nextRouteMask = nil
+         host = next
+         next.gate.onSample = { sample in trace?.push(sample) }
+         next.start(on: LocalAddress.choose())
+@@ -31,7 +31,7 @@
+     receiver.sync {
+         host?.stop()
+         host = nil
+-        nextRouteMask = 0
++        nextRouteMask = nil
+         trace = nil
+     }
+ }
+@@ -39,7 +39,17 @@
+ @_cdecl("az_state")
+ public func az_state(_ screen: Int32, _ sport: Int32) {
+     if screen == -1 {
+-        receiver.sync { if host == nil { nextRouteMask = (0...15).contains(sport) ? Int(sport) : 0 } }
++        receiver.sync { if host == nil { nextRouteMask = (0...15).contains(sport) ? Int(sport) : nil } }
++        return
++    }
++    if screen == -2 {
++        // Require the matching low bits from this Open. A stale or malformed
++        // extension cannot remove the previously selected ordinary routes.
++        receiver.sync {
++            if host == nil, let base = nextRouteMask, base < 16, Int(sport) == base + 16 {
++                nextRouteMask = Int(sport)
++            }
++        }
+         return
+     }
+     guard let screen = PlayScreen(rawValue: Int(screen)), (0...6).contains(sport) else { return }
+diff --git a/Tools/Phone/Mac/InputGate.swift b/Tools/Phone/Mac/InputGate.swift
+--- a/Tools/Phone/Mac/InputGate.swift
++++ b/Tools/Phone/Mac/InputGate.swift
+@@ -8,7 +8,7 @@
+         switch action {
+         case .none, .calibrate, .suspend: return true
+         case .prev, .mode: return self == .menu
+-        case .length: return self == .menu && (0...3).contains(sport)
++        case .length: return self == .menu && (0...4).contains(sport)
+         case .next: return self == .menu || (self == .result && sport == 1)
+         case .ok: return self == .menu || self == .pause || self == .lost || self == .result
+         case .pause: return live
+@@ -118,7 +118,8 @@
+     let native: Bool
+     var allowSwitch=false
+     var routeMask=0
+-    private(set) var lengthEnabled=false
++    private var acceptedRoutes=0
++    var lengthEnabled: Bool { acceptedRoutes != 0 }
+     private(set) var dual=false
+     private(set) var motion: Bool
+     var onSample: ((ReceivedSample) -> Void)?
+@@ -160,9 +161,12 @@
+         self.sport = sport
+     }
+ 
+-    func attach(_ time: Double, negotiated: Bool = false, length: Bool = false) {
++    func attach(_ time: Double, negotiated: Bool = false, length: Bool = false, wing: Bool = false) {
+         dual = native && allowSwitch && negotiated
+-        lengthEnabled = (1...15).contains(routeMask) && length && (!native || dual)
++        // A reconnect may be an older client. Limit access to the bits
++        // negotiated for this connection, including after an input switch.
++        let canChoose = (1...31).contains(routeMask) && length && (!native || dual)
++        acceptedRoutes = canChoose ? routeMask & (wing ? 31 : 15) : 0
+         if !dual { motion = native }
+         connection += 1
+         online = true
+@@ -292,7 +296,7 @@
+                 return true
+             }
+             if f.action == .length {
+-                guard lengthEnabled, routeMask & (1 << sport) != 0, !lost, released else { return true }
++                guard acceptedRoutes & (1 << sport) != 0, !lost, released else { return true }
+                 // Same sport, different start. Drop queued starts and disarm
+                 // until the new selection is explicitly centered.
+                 invalidate(recenter: true)
+diff --git a/Tools/Phone/Mac/PhoneServer.swift b/Tools/Phone/Mac/PhoneServer.swift
+--- a/Tools/Phone/Mac/PhoneServer.swift
++++ b/Tools/Phone/Mac/PhoneServer.swift
+@@ -85,7 +85,11 @@
+             let asks = headers.filter { $0.name.lowercased() == "x-altitude-input" }
+             let both = allowSwitch && asks.count == 1 && asks[0].value == "2"
+             var replies:[(name:String,value:String)]? = both ? [("X-Altitude-Input","2")] : nil
+-            if both && routeMask>0 { replies?.append(("X-Altitude-Length",String(routeMask))) }
++            // Older pads reject length masks above 15. Keep that field
++            // unchanged and introduce a separate opt-in for the fifth sport.
++            let base = routeMask & 15
++            if both && base>0 { replies?.append(("X-Altitude-Length",String(base))) }
++            if both && routeMask & 16 != 0 { replies?.append(("X-Altitude-Wing","1")) }
+             return NWProtocolWebSocket.Response(status: valid ? .accept : .reject, subprotocol: nil, additionalHeaders:replies)
+         }
+         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+@@ -216,7 +220,8 @@
+ 
+     private func authorize(_ peer: NWConnection, message: String, at: Double) -> Bool {
+         let fields = message.split(separator: "|", omittingEmptySubsequences: false)
+-        let length = gate.routeMask>0 && fields.first == (gate.native ? "a2l" : "a1l")
++        let wing = gate.routeMask & 16 != 0 && fields.first == (gate.native ? "a2w" : "a1w")
++        let length = wing || (gate.routeMask & 15 != 0 && fields.first == (gate.native ? "a2l" : "a1l"))
+         let dual = gate.native && gate.allowSwitch && (fields.first=="a2" || length)
+         guard fields.count == 3, fields[0] == "a1" || dual || (!gate.native && length),
+               LinkTransport.validHex(fields[2], length: 32),
+@@ -245,7 +250,7 @@
+         current = peer
+         burstStart = at
+         burstCount = 0
+-        gate.attach(at,negotiated:dual,length:length)
++        gate.attach(at,negotiated:dual,length:length,wing:wing)
+         sendHeartbeat()
+         return true
+     }
+diff --git a/Tools/Phone/iOS/AltitudePad/MotionSession.swift b/Tools/Phone/iOS/AltitudePad/MotionSession.swift
+--- a/Tools/Phone/iOS/AltitudePad/MotionSession.swift
++++ b/Tools/Phone/iOS/AltitudePad/MotionSession.swift
+@@ -29,7 +29,18 @@
+     var issue = 0
+     var dual = false
+     var routeMask = 0
+-    var offersLength: Bool { screen == 0 && (0...3).contains(sport) && routeMask & (1 << sport) != 0 }
++    static func negotiatedRoutes(dual:Bool, base:[String], wing:[String]) -> Int {
++        guard dual else { return 0 }
++        var mask = 0
++        if !base.isEmpty {
++            guard base.count == 1, let n = Int(base[0]), (1...15).contains(n),
++                  String(n) == base[0] else { return 0 }
++            mask = n
++        }
++        if wing == ["1"] { mask |= 16 }
++        return mask
++    }
++    var offersLength: Bool { screen == 0 && (0...4).contains(sport) && routeMask & (1 << sport) != 0 }
+     var motion = true
+     var live: Bool { (screen == 1 || screen == 2) && centered && !lost }
+     init() {}
+@@ -183,10 +194,10 @@
+                 let available=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-input"} ?? []
+                 self.dual=available.count==1 && available[0].1=="2"
+                 let routes=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-length"} ?? []
+-                let mask=routes.count==1 ? Int(routes[0].1) ?? 0 : 0
+-                self.routeMask=self.dual && (1...15).contains(mask) && routes[0].1==String(mask) ? mask : 0
++                let wing=ws?.additionalServerHeaders?.filter{$0.0.lowercased()=="x-altitude-wing"} ?? []
++                self.routeMask=PadDisplay.negotiatedRoutes(dual:self.dual,base:routes.map{$0.1},wing:wing.map{$0.1})
+                 self.read(peer)
+-                self.transmit((self.routeMask>0 ? "a2l" : self.dual ? "a2" : "a1")+"|motion|\(self.clientID)", peer)
++                self.transmit((self.routeMask & 16 != 0 ? "a2w" : self.routeMask>0 ? "a2l" : self.dual ? "a2" : "a1")+"|motion|\(self.clientID)", peer)
+             case .failed, .waiting:
+                 if peer.currentPath?.unsatisfiedReason == .localNetworkDenied {
+                     self.resetLink()
+diff --git a/Tools/Phone/Web/Controller.html b/Tools/Phone/Web/Controller.html
+--- a/Tools/Phone/Web/Controller.html
++++ b/Tools/Phone/Web/Controller.html
+@@ -131,8 +131,8 @@
+   $('turn').textContent=title; $('portraitHelp').textContent=detail;
+ }
+ const routeMask=Number('__PAD_LENGTH__');
+-const hasLength=Number.isInteger(routeMask)&&routeMask>0&&routeMask<=15;
+-function offersLength(){return hasLength&&screen===0&&sport>=0&&sport<4&&(routeMask&(1<<sport))!==0}
++const hasLength=Number.isInteger(routeMask)&&routeMask>0&&routeMask<=31;
++function offersLength(){return hasLength&&screen===0&&sport>=0&&sport<5&&(routeMask&(1<<sport))!==0}
+ function draw(){
+   const v=sports[sport];
+   if(!v||!tick)return;
+@@ -202,7 +202,7 @@
+   if(!/^[0-9a-f]{64}$/.test(secret)){stop('连接码无效','请在 Mac 重新生成连接码，再用相机扫码。');return}
+   const peer=new WebSocket('__PAD_SOCKET__');
+   ws=peer;seq=0;tick=0;latest=performance.now();
+-  peer.onopen=()=>{if(peer===ws)peer.send((hasLength?'a1l|':'a1|')+secret+'|'+id)};
++  peer.onopen=()=>{if(peer===ws)peer.send((hasLength&&routeMask>=16?'a1w|':hasLength?'a1l|':'a1|')+secret+'|'+id)};
+   peer.onclose=()=>{if(peer===ws)disconnect()};
+   peer.onerror=()=>{if(peer===ws)disconnect()};
+   peer.onmessage=e=>{
+diff --git a/Tools/Phone/analyze.py b/Tools/Phone/analyze.py
+--- a/Tools/Phone/analyze.py
++++ b/Tools/Phone/analyze.py
+@@ -51,7 +51,7 @@
+                 or any(abs(r[k]) > 1 for k in ("steer", "pitch"))
+                 or not 0 <= r["screen"] <= 5 or not 0 <= r["sport"] <= 6
+                 or r["flags"] not in (1, 3, 5) or not (0 <= r["action"] <= 9 or
+-                    (r["action"] == 11 and r["screen"] == 0 and r["sport"] < 4 and r["flags"] == 1 and
++                    (r["action"] == 11 and r["screen"] == 0 and r["sport"] < 5 and r["flags"] == 1 and
+                      all(r[k] == 0 for k in ("steer","pitch","throttle","brake"))))
+                 or not .6 <= r["sensitivity"] <= 1.401):
+             raise fail
+diff --git a/Tests/Phone/Replay.swift b/Tests/Phone/Replay.swift
+--- a/Tests/Phone/Replay.swift
++++ b/Tests/Phone/Replay.swift
+@@ -36,8 +36,8 @@
+             needsCenter = expectedFlags==3 && expectedEvent != 8
+             game=InputGate(motion:motion,screen:screen,sport:sport)
+             game!.allowSwitch=motion
+-            game!.routeMask=15
+-            game!.attach(at,negotiated:motion,length:true)
++            game!.routeMask=31
++            game!.attach(at,negotiated:motion,length:true,wing:true)
+         }
+         let g=game!
+         require(ix==previousIndex+1 && at>=last && id>=previousConnection ,"missing rows or mixed sessions")
+@@ -45,7 +45,7 @@
+         last=at
+         if id != previousConnection {
+             g.detach()
+-            g.attach(at,negotiated:g.allowSwitch,length:true)
++            g.attach(at,negotiated:g.allowSwitch,length:true,wing:true)
+             previousConnection=id
+             needsCenter=false
+         }

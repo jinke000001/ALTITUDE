@@ -1,0 +1,23 @@
+{
+  "name": "Fern",
+  "seed": 721062,
+  "vertices": 17495,
+  "faces": 11279,
+  "aspect": 1.8941,
+  "width": 512,
+  "height": 512,
+  "bounds": [
+    12,
+    14,
+    481,
+    511
+  ],
+  "bottom_center": 255,
+  "coverage": 0.3001,
+  "mean_rgb": [
+    120.96,
+    118.42,
+    38.76
+  ],
+  "dark_edges": 0
+}

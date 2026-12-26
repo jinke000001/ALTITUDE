@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+tmp="$PWD/.work/Piste"
+mkdir -p "$tmp" Evidence/Piste
+export DOTNET_CLI_HOME="$tmp/sdk" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false DOTNET_NOLOGO=1 NUGET_PACKAGES="$tmp/nuget" DOTNET_PROCESSOR_COUNT=2
+if command -v dotnet >/dev/null; then sdk=dotnet; else
+  export DOTNET_ROOT='/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/ThirdParty/DotNet/10.0/mac-arm64'
+  sdk="$DOTNET_ROOT/dotnet"
+fi
+case "$1" in
+  *[!a-zA-Z0-9_-]*|'') echo 'Use a short series ID'; exit 2 ;;
+esac
+folder="$PWD/Evidence/Piste/$1"
+src="${PISTE_SRC:-$PWD/Assets/Altitude/Slalom}"
+managed="${PISTE_MANAGED:-/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app/Contents/Resources/Scripting/Managed/UnityEngine}"
+test -s "$managed/UnityEngine.CoreModule.dll"
+mkdir "$folder"
+for file in "$src"/*.cs; do cp "$file" "$folder/$(basename "$file").snapshot"; done
+shasum -a 256 "$src"/*.cs Assets/Altitude/{Slalom/SkiRun,Motion/Discipline,Motion/FieldAudio,World/Talus,World/Geometry}.cs Tests/Piste/{bind,Binding.cs,Bind.csproj} > "$folder/inputs.sha256"
+"$sdk" build Tests/Piste/Bind.csproj -c Release -p:Managed="$managed" -p:Piste="$src" | tee "$folder/check.log"
+shasum -a 256 -c "$folder/inputs.sha256"

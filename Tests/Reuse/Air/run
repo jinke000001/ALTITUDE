@@ -1,0 +1,16 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}/../../.."
+v="$1"
+[[ "$v" =~ '^bench-[a-z0-9-]+$' ]] || exit 3
+base="$PWD/.work/Reuse/$v"
+proof="$PWD/Evidence/Reuse/Air/$v"
+[[ ! -e "$proof" ]] || exit 7
+mkdir "$proof"
+python="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3"
+"$python" Tests/Reuse/Air/prepare.py "$v" > "$proof/prep"
+e="/Applications/Unity/Hub/Editor/$(awk '/^m_EditorVersion:/{print $2}' ProjectSettings/ProjectVersion.txt)/Unity.app/Contents/MacOS/Unity"
+"$e" -batchmode -nographics -quit -logFile "$proof/editor.log" -projectPath "$base" -executeMethod Trial.Run > "$proof/stdout" 2>&1 || { rg 'error CS|Exception|[Ee]rror|BENCH' "$proof/editor.log"|tail -12 |cut -c1-190;exit 2; }
+rg '^BENCH' "$proof/editor.log" > "$proof/summary"
+cp "$base"/{air.csv,inputs.sha256} "$proof/"
+grep -E '120Hz|Ribbon|Spline|procedural|DONE' "$proof/summary"

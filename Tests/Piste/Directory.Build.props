@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../.work/Piste/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../.work/Piste/bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../.work/Piste</RestoreSources>
+  </PropertyGroup>
+</Project>

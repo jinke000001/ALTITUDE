@@ -1,0 +1,23 @@
+{
+  "name": "Bilberry",
+  "seed": 728275,
+  "vertices": 39976,
+  "faces": 26730,
+  "aspect": 1.4786,
+  "width": 512,
+  "height": 512,
+  "bounds": [
+    12,
+    14,
+    411,
+    511
+  ],
+  "bottom_center": 255,
+  "coverage": 0.3145,
+  "mean_rgb": [
+    121.05,
+    46.39,
+    27.32
+  ],
+  "dark_edges": 0
+}

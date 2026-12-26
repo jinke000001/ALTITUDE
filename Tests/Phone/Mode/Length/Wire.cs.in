@@ -1,0 +1,74 @@
+        Pump(155);
+        int mask=seconds>0 && seconds<=EXPECT_LIMIT ? seconds & EXPECT_PEER : 0;
+        Console.WriteLine($"Managed request {seconds}, effective mask {mask}");
+        bool dual = mode!="unknown-version";
+        bool Route(int sport) => (mask & (1<<sport))!=0;
+        void Capability(bool expected) {
+            string actual=Reply("routes");
+            Require(actual==(expected?"available":"hidden"),"length capability: "+actual);
+        }
+        void TryIgnored() {
+            Pump(110);Send("tap 11");Pump(130);
+            Require(p.TakeAction()==null && p.Connected,"unavailable length action");
+        }
+        void ApplyLength() {
+            Action(11,"length");
+            Require(p.Connected&&!p.Calibrated&&!p.Lost&&neutral&&p.QR==null,"length did not disarm");
+        }
+        Capability(Route(3));
+        if (mask==0) {
+            TryIgnored();
+            Action(9,"mode");
+            Action(7,"menu");
+            if(dual){
+                Require(Reply("switch")=="requested","prior source switch");
+                Until("prior touch",()=>!p.Motion);
+                Pump(135);Capability(false);TryIgnored();
+                Action(8,"calibrate");Action(3,"ok");Drive(false,0,0);
+            } else {
+                Require(Reply("switch")=="disabled","bad version still switched");
+                Center();Drive(true,0,0);
+            }
+            Console.WriteLine("PASS unsupported length stays hidden, original mode, map and input action path intact.");
+            return;
+        }
+        foreach(bool move in new[]{true,false}) {
+            if(!move) {
+                Require(Reply("switch")=="requested","switch before alternate route panel");
+                Until("active touch",()=>!p.Motion&&!p.Calibrated);
+            }
+            foreach(int id in new[]{0,1,2,3,4,6,5}) {
+                p.SetState("menu",id);Pump(140);
+                Capability(Route(id));
+                if(Route(id)) {
+                    Action(9,"mode");Action(7,"menu");
+                    ApplyLength();
+                    Action(8,"calibrate");
+                    Require(p.Calibrated&&!p.Lost&&neutral,"fresh center before second choice");
+                    // Place a pending start and replace the route before taking it.
+                    Pump(106);Send("tap 3");Pump(109);Send("tap 11");Pump(32);
+                    Require(p.TakeAction()=="length" && p.TakeAction()==null,"stale go on new route");
+                    Require(!p.Calibrated&&!p.Lost&&neutral,"second choice stopped");
+                    Action(7,"menu");
+                } else TryIgnored();
+                Action(8,"calibrate");
+                Require(p.Calibrated&&neutral&&p.Motion==move&&p.Connected,"after route");
+                Console.WriteLine($"PASS {id} motion={move} routeAvailable={Route(id)}");
+            }
+            p.SetState("menu",0);Pump(140);
+            Action(8,"calibrate");Action(3,"ok");
+            foreach(string test in new[]{"countdown","play","pause","result","lost"}) {
+                p.SetState(test,0);Pump(145);
+                Capability(false);TryIgnored();
+            }
+            p.SetState("menu",3);Pump(140);
+            Capability(Route(3));
+        }
+        Send("suspend");Until("suspended",()=>!p.Connected&&p.Lost&&neutral);
+        Send("resume");Until("restored",()=>p.Connected&&p.Lost&&!p.Motion&&!p.Calibrated);
+        Pump(140);Capability(Route(3));TryIgnored();
+        Action(8,"calibrate");
+        if(Route(3))ApplyLength();else TryIgnored();
+        Action(8,"calibrate");Action(3,"ok");
+        Drive(false,1,0);
+        Console.WriteLine("PASS length survives touch reconnect, blocked while lost, deliberate center then new play.");

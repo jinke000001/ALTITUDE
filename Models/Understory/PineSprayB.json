@@ -1,0 +1,23 @@
+{
+  "name": "PineSprayB",
+  "seed": 731382,
+  "vertices": 27668,
+  "faces": 12913,
+  "aspect": 0.5794,
+  "width": 1024,
+  "height": 1024,
+  "bounds": [
+    27,
+    28,
+    852,
+    1023
+  ],
+  "bottom_center": 255,
+  "coverage": 0.3006,
+  "mean_rgb": [
+    51.98,
+    71.75,
+    39.88
+  ],
+  "dark_edges": 0
+}

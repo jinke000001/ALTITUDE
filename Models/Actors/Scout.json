@@ -1,0 +1,286 @@
+{
+  "name": "Scout",
+  "revision": "002",
+  "axes": "+X right, +Y forward, +Z up, metre",
+  "parts": [
+    {
+      "name": "Airframe",
+      "origin_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent": null,
+      "axis": "fixed",
+      "triangles": 26376,
+      "materials": [
+        "A_101721",
+        "A_213348",
+        "A_23D786",
+        "A_25344B",
+        "A_272F39",
+        "A_38536A",
+        "A_74828B",
+        "A_B63213",
+        "A_B9C3C6",
+        "A_BAAB93",
+        "A_E64D20",
+        "A_F2E5C9",
+        "A_F63220",
+        "A_FFF5CD"
+      ]
+    },
+    {
+      "name": "FlapL",
+      "origin_m": [
+        -1.5025,
+        -0.237222,
+        0.727089
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 332,
+      "materials": [
+        "A_272F39",
+        "A_BAAB93",
+        "A_F2E5C9"
+      ]
+    },
+    {
+      "name": "AileronL",
+      "origin_m": [
+        -3.7725,
+        -0.285328,
+        0.793115
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 432,
+      "materials": [
+        "A_25344B",
+        "A_272F39",
+        "A_BAAB93",
+        "A_E64D20",
+        "A_F2E5C9"
+      ]
+    },
+    {
+      "name": "FlapR",
+      "origin_m": [
+        1.5025,
+        -0.237222,
+        0.727089
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 332,
+      "materials": [
+        "A_272F39",
+        "A_BAAB93",
+        "A_F2E5C9"
+      ]
+    },
+    {
+      "name": "AileronR",
+      "origin_m": [
+        3.7725,
+        -0.285328,
+        0.793115
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 432,
+      "materials": [
+        "A_25344B",
+        "A_272F39",
+        "A_BAAB93",
+        "A_E64D20",
+        "A_F2E5C9"
+      ]
+    },
+    {
+      "name": "Elevator",
+      "origin_m": [
+        0.0,
+        -4.35976,
+        0.071068
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 600,
+      "materials": [
+        "A_272F39",
+        "A_BAAB93",
+        "A_E64D20",
+        "A_F2E5C9"
+      ]
+    },
+    {
+      "name": "Rudder",
+      "origin_m": [
+        0.0,
+        -4.367,
+        0.087
+      ],
+      "parent": "Airframe",
+      "axis": "Z",
+      "triangles": 1028,
+      "materials": [
+        "A_B63213",
+        "A_E64D20",
+        "A_F2E5C9",
+        "A_FFF5CD"
+      ]
+    },
+    {
+      "name": "WheelL",
+      "origin_m": [
+        -1.049,
+        0.431,
+        -1.113
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 1468,
+      "materials": [
+        "A_221F20",
+        "A_272F39",
+        "A_74828B",
+        "A_B9C3C6"
+      ]
+    },
+    {
+      "name": "WheelR",
+      "origin_m": [
+        1.049,
+        0.431,
+        -1.113
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 1468,
+      "materials": [
+        "A_221F20",
+        "A_272F39",
+        "A_74828B",
+        "A_B9C3C6"
+      ]
+    },
+    {
+      "name": "WheelTail",
+      "origin_m": [
+        0.0,
+        -4.292,
+        -0.497
+      ],
+      "parent": "Airframe",
+      "axis": "X",
+      "triangles": 1468,
+      "materials": [
+        "A_221F20",
+        "A_272F39",
+        "A_74828B",
+        "A_B9C3C6"
+      ]
+    },
+    {
+      "name": "Propeller",
+      "origin_m": [
+        0.0,
+        2.246,
+        -0.023
+      ],
+      "parent": "Airframe",
+      "axis": "Y",
+      "triangles": 780,
+      "materials": [
+        "A_272F39",
+        "A_B63213",
+        "A_E64D20",
+        "A_F2E5C9"
+      ]
+    }
+  ],
+  "triangles": 34716,
+  "slots": 54,
+  "materials": {
+    "A_101721": [
+      0.44,
+      0.23
+    ],
+    "A_213348": [
+      0.14,
+      0.33
+    ],
+    "A_23D786": [
+      0.52,
+      0.0
+    ],
+    "A_25344B": [
+      0.32,
+      0.16
+    ],
+    "A_272F39": [
+      0.44,
+      0.23
+    ],
+    "A_38536A": [
+      0.14,
+      0.33
+    ],
+    "A_74828B": [
+      0.25,
+      0.74
+    ],
+    "A_B63213": [
+      0.32,
+      0.16
+    ],
+    "A_B9C3C6": [
+      0.25,
+      0.74
+    ],
+    "A_BAAB93": [
+      0.32,
+      0.16
+    ],
+    "A_E64D20": [
+      0.32,
+      0.16
+    ],
+    "A_F2E5C9": [
+      0.32,
+      0.16
+    ],
+    "A_F63220": [
+      0.52,
+      0.0
+    ],
+    "A_FFF5CD": [
+      0.52,
+      0.0
+    ],
+    "A_221F20": [
+      0.79,
+      0.02
+    ]
+  },
+  "notes": {
+    "wingspan": 10.8,
+    "mainWheelRadius": 0.255,
+    "tailWheelRadius": 0.133,
+    "propellerRadius": 1.034
+  },
+  "bounds_m": [
+    [
+      -5.41,
+      -4.804747,
+      -1.368
+    ],
+    [
+      5.41,
+      2.531,
+      1.423
+    ]
+  ]
+}

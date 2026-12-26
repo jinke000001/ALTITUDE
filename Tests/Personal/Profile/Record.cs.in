@@ -1,0 +1,135 @@
+// Local-only test assembly. Nothing here is imported by the normal Unity project.
+// Drive through Unity Input System. Read player state and the isolated scores,
+// never invoke a game method, set a preference or simulate a time of arrival.
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using Altitude;
+using View=Altitude.AltitudeGame.ScreenState;
+
+namespace ProfileQA {
+    public sealed class Record:MonoBehaviour {
+        const string proof=@"PROOF_DIR",path=@"BINARY_PATH",id="BUNDLE_ID",product="QA_PRODUCT",org="QA_COMPANY";
+        static string part,dir;
+        AltitudeGame game;
+        double born;
+        Keyboard keyboard;
+        StreamWriter notes;
+        int count;
+        static string Arg(string flag) {
+            var args=Environment.GetCommandLineArgs();
+            int i=Array.IndexOf(args,flag);
+            if(i<=0||i+1>=args.Length||i!=Array.LastIndexOf(args,flag))throw new InvalidOperationException(flag);
+            return args[i+1];
+        }
+        static void Check(bool test,string why){
+            if(!test)throw new InvalidOperationException("Profile check "+why);
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Ready(){
+            try{
+                part=Arg("-qaStep");
+                Check("identity bronze gold defend free summit home".Split(' ').Contains(part),"step");
+                dir=Path.Combine(proof,part);
+                Check(Path.GetFullPath(typeof(Record).Assembly.Location)==path && dir==Arg("-altOut") &&
+                    Arg("-altGuest")==(part=="identity"?"1":"0") &&
+                    Arg("-altTell")=="0" && Arg("-altRecord")=="1" && Arg("-altSilent")=="1" &&
+                    Application.isBatchMode && !Environment.GetCommandLineArgs().Contains("-altRun"),"isolated entry");
+                Check(Application.identifier==id && Application.companyName==org && Application.productName==product,"private identity");
+                var obj=new GameObject("Isolated scoring check");
+                DontDestroyOnLoad(obj);
+                obj.AddComponent<Record>().born=Time.realtimeSinceStartupAsDouble;
+            }catch(Exception ex){Debug.LogException(ex);Application.Quit(74);}
+        }
+        T Read<T>(string name) {
+            var f=typeof(AltitudeGame).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic);
+            Check(f!=null,name);
+            return (T)f.GetValue(game);
+        }
+        double Now=>Time.realtimeSinceStartupAsDouble-born;
+        View Screen=>Read<View>("state");
+        void OnDestroy(){notes?.Dispose();}
+        void Update(){
+            if(Now>146){
+                Debug.LogError("Timed out "+part);enabled=false;Application.Quit(75);
+            }
+        }
+        void Note(string label){
+            var s=Read<int>("sport");
+            var all=Read<bool[]>("fullLength");
+            string mark=Application.identifier;
+            var watch=Read<PassTimes>("watch");
+            notes.WriteLine(FormattableString.Invariant($"{label}\t{mark}\t{Time.frameCount}\t{Screen}\t{s}\t{all[s]}\t{Read<bool>("playingForTime")}\t{Read<float>("oldBest"):R}\t{Read<float>("priorA"):R}\t{Read<float>("priorB"):R}\t{Read<float>("priorExit"):R}\t{watch.Total}\t{watch.Count}\t{count}"));
+        }
+        void Push(params Key[] keys) {
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(keys));count++;
+        }
+        IEnumerator Wait(double t) {
+            var until=Now+t;int start=Time.frameCount;
+            do{yield return null;}while(Now<until||Time.frameCount<start+3);
+        }
+        IEnumerator Tap(Key key,string label) {
+            Push(key);yield return Wait(.09);Push();yield return Wait(.18);Note(label);
+        }
+        IEnumerator Lap(){
+            yield return Tap(Key.Enter,"start");
+            Check(Screen==View.Countdown,"on grid");
+            bool slow=part=="bronze"||part=="defend";
+            Push(slow?Key.S:Key.W);
+            while(Screen==View.Countdown)yield return null;
+            Check(Screen==View.Play,"GO");Note("go");
+            yield return Wait(slow?(part=="bronze"?5.8:10):.24);
+            var car=Read<RallyCar>("car");
+            var guide=new EastDriver(Read<IRoadLine>("path"));
+            while(Screen==View.Play) {
+                EastDriver.React(guide.Observe(car,.74f),out float x,out float g,out float b,true,1,.52f);
+                var list=new System.Collections.Generic.List<Key>(2);
+                if(x<-.5f)list.Add(Key.A);else if(x>.5f)list.Add(Key.D);
+                if(g>.5f)list.Add(Key.W);else if(b>.5f)list.Add(Key.S);
+                Push(list.ToArray());
+                var end=Now+.125;
+                do{yield return null;}while(Now<end&&Screen==View.Play);
+            }
+            Check(Screen==View.Result,"finish");
+            Push();yield return Wait(.4);Note("result");
+            yield return Tap(Key.Tab,"map");
+        }
+        IEnumerator Start(){
+            while(Now<1.25)yield return null;
+            game=UnityEngine.Object.FindAnyObjectByType<AltitudeGame>();
+            Check(game!=null&&Screen==View.Menu,"menu");
+            keyboard=InputSystem.AddDevice<Keyboard>();
+            notes=new StreamWriter(new FileStream(Path.Combine(dir,"scores.tsv"),FileMode.CreateNew,FileAccess.Write,FileShare.Read));
+            notes.AutoFlush=true;
+            notes.WriteLine("label\tid\tframe\tstate\tsport\tlong\ttimed\tbest\ta\tb\texit\tloaded\tcrossed\tkeys");
+            Note("menu");
+            if(part=="bronze"||part=="gold"||part=="defend"||part=="free") {
+                if(part=="free")yield return Tap(Key.Space,"unranked");
+                yield return Lap();
+                if(part=="free"){
+                    yield return Tap(Key.L,"long");
+                    yield return Tap(Key.Enter,"started-long");
+                    yield return Tap(Key.Tab,"back");
+                    yield return Tap(Key.Digit2,"ski");
+                    yield return Tap(Key.Space,"timed");
+                    yield return Tap(Key.L,"northern");
+                    yield return Tap(Key.Enter,"started-ski");
+                }
+            }else if(part=="summit"){
+                yield return Tap(Key.Digit1,"return-rally");
+                yield return Tap(Key.L,"short");
+                yield return Tap(Key.Enter,"started-short");
+            }
+            yield return Wait(.36);
+            Note("done");
+            notes.Dispose();notes=null;
+            Debug.Log("ALT check complete "+id+" "+part);
+            Application.Quit();
+        }
+    }
+}

@@ -1,0 +1,20 @@
+diff --git a/Assets/Altitude/Interface/Cockpit.cs b/Assets/Altitude/Interface/Cockpit.cs
+--- a/Assets/Altitude/Interface/Cockpit.cs
++++ b/Assets/Altitude/Interface/Cockpit.cs
+@@ -43,7 +43,7 @@
+         {
+             Block(0,0,sw,sh,Fade(Ink,.91f));
+             Center(phone.Motion?"折云山手柄   /   体感":"iPhone 相机   /   触控",sh*.5f-379,36,Paper);
+-            Center(phone.Motion?"打开折云山手柄，点「扫描体感连接码」。未安装可按 T 试触控。":"用 iPhone 系统相机扫码，点开网页后横握手机。无需安装。",sh*.5f-309,22,Ice);
++            Center(phone.Motion?"用折云山手柄 App 扫码。没安装，请按 T，再用系统相机扫新码。":"用 iPhone 系统相机扫码，网页只支持触控。想用体感请按 M。",sh*.5f-309,22,Ice);
+             var qr=phone.QR;
+             if(qr){
+                 float side=Mathf.Floor(390*scale/qr.width)*qr.width/scale;
+@@ -55,6 +55,7 @@
+             string expiry=qr?"    ·    "+Math.Ceiling(phone.SecondsToExpiry).ToString("0")+" 秒内有效":"";
+             Center("两台设备连接同一可信 Wi-Fi"+expiry,sh*.5f+257,21,Paper);
+             Center("K  返回键盘     ·     T  生成触控码     ·     M  生成体感码",sh*.5f+308,21,Ice);
++            Center(phone.Motion?"若相机只显示文字，请返回，勿搜索或分享。":"网页连接未加密。遇到安全警告，请返回并改用 M 或 K。",sh*.5f+353,20,Paper);
+         }
+         void Hud()
+         {

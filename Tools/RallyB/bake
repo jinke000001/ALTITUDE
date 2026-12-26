@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 VECLIB_MAXIMUM_THREADS=2 PYTHONDONTWRITEBYTECODE=1
+out=".work/RallyB/$1"
+mkdir "$out"
+cp Tools/RallyB/*.py "$out/"
+exec /Applications/Blender.app/Contents/MacOS/Blender --factory-startup --background --disable-autoexec --threads 2 --python-exit-code 2 --python "$PWD/Tools/RallyB/build.py" -- "$@" > "$out/build.log" 2>&1

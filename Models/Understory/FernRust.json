@@ -1,0 +1,23 @@
+{
+  "name": "FernRust",
+  "seed": 728207,
+  "vertices": 17183,
+  "faces": 11087,
+  "aspect": 1.6938,
+  "width": 512,
+  "height": 512,
+  "bounds": [
+    12,
+    14,
+    499,
+    511
+  ],
+  "bottom_center": 255,
+  "coverage": 0.2773,
+  "mean_rgb": [
+    166.06,
+    113.31,
+    30.13
+  ],
+  "dark_edges": 0
+}

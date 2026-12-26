@@ -1,0 +1,31 @@
+--- a/Assets/Altitude/Driving/RallyCar.cs
++++ b/Assets/Altitude/Driving/RallyCar.cs
+@@ -102,7 +102,10 @@
+             double fy = Tire(af, 15), ry = Tire(ar, 18);
+             double drive = gas * (1-brake) * Min(6.3, 122 / Max(1, u));
+             double stop = brake * 9.55;
+-            double xf = .49 * drive - .635 * stop, xr = .51 * drive - .365 * stop;
++            // The rear axle unloads under braking. Reduce rear brake effort
++            // before it locks and loses all lateral authority on corner exit.
++            double bias = Max(.635, Min(.765, front + 0.020));
++            double xf = .49 * drive - bias * stop, xr = .51 * drive - (1-bias) * stop;
+             xf = Signed(xf/capF) * capF * (1 - .22*fy*fy);
+             xr = Signed(xr/capR) * capR * (1 - .27*ry*ry);
+             double yf = fy * Sqrt(Max(0, capF*capF-xf*xf));
+@@ -116,10 +119,14 @@
+             scrub = Max(0, scrub - dt/1.56);
+             double ax = fLong + xr - resistance + (xf - fLong)*rolling;
+             double ay = fRight + yr;
+-            double yawAcc = (FrontArm*fRight - RearArm*yr)/YawInertiaPerMass - .42*yaw;
++            double yawAcc = (FrontArm*fRight - RearArm*yr)/YawInertiaPerMass - .42*yaw - 1.0*yaw*Unit(u/20);
+             double gripRate = 11.0 / refSpeed;
+             double surplus = yaw - Signed(yaw/gripRate)*gripRate;
+-            yawAcc += 6.0 * Atan2(v, refSpeed) - 9.5 * surplus;
++            yawAcc += 6.0 * Atan2(v, refSpeed) - 9.5 * surplus + 7 * brake * Atan2(v, refSpeed);
++            // Dissipate only rotation beyond the steering rack's rolling rate.
++            double requested = u * Tan(delta) / Base;
++            double trailing = Max(0, Abs(yaw) - Max(0, Sign(yaw)*requested));
++            yawAcc -= 1.8 * Unit(u/20) * Sign(yaw) * trailing;
+             lastLong += (ax - lastLong) * Min(1, dt * 11);
+ 
+             // Update velocity in body axes using the finite change of yaw. Near walking pace
