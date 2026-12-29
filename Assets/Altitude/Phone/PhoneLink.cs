@@ -59,6 +59,7 @@ namespace Altitude
         public float Pitch { get; private set; }
         public float Throttle { get; private set; }
         public float Brake { get; private set; }
+        public bool Trick { get; private set; }
         // Diagnostic values. -1 for unavailable timing, never a hand-to-screen measurement.
         // Age of usable input. A blocked transition reports -1 until release.
         public float SampleAgeMs { get; private set; } = -1f;
@@ -124,17 +125,19 @@ namespace Altitude
             else if (waitingForResetRelease)
             {
                 // Discard the temporary zeros set by a screen transition. Only
-                // a fresh sample with both axes centered and both pedals up
+                // a fresh sample with both axes centered and all pedals up
                 // unlocks control. A sensor stall triggers the native watchdog.
                 Neutral();
                 double sinceMs = (Stopwatch.GetTimestamp() - releaseBarrier) * 1000.0 / Stopwatch.Frequency;
                 if (values[4] >= 0 && values[4] + 1 < sinceMs && NearCenter &&
-                    values[2] == 0 && values[3] == 0) waitingForResetRelease = false;
+                    values[2] == 0 && values[3] == 0 && (flags & 256) == 0) waitingForResetRelease = false;
             }
             else
             {
                 Steer = values[0]; Pitch = values[1];
                 Throttle = values[2]; Brake = values[3];
+                Trick = !nativeChannel && currentScreen == 2 &&
+                    (currentSport == 0 || currentSport == 3) && (flags & 256) != 0;
             }
             SampleAgeMs = values[4]; RoundTripMs = values[5]; SecondsToExpiry = values[6];
             if ((flags & 8) != 0)
@@ -160,6 +163,11 @@ namespace Altitude
             int code = az_take();
             // The transport can accept a calibration after this frame's poll.
             // Refresh that edge so the HUD never reports a stale failed center.
+            if (code == 12) {
+                Poll();
+                return !nativeChannel && currentScreen == 0 && (currentSport == 0 || currentSport == 3)
+                    && Connected && !Lost ? "vehicle" : null;
+            }
             if (code == 11) {
                 Poll();
                 return currentScreen == 0 && currentSport < 5 && (activeRoutes & (1 << currentSport)) != 0
@@ -221,7 +229,7 @@ namespace Altitude
 
         public void Dispose() { Close(); }
 
-        void Neutral() { Steer = Pitch = Throttle = Brake = 0f; }
+        void Neutral() { Steer = Pitch = Throttle = Brake = 0f; Trick = false; }
 
         void LoadQR()
         {

@@ -57,7 +57,7 @@ class Check
     static readonly double[] trace=new double[PhoneLink.TraceWidth*32];
     static int total,raw,flags;
     static double lastMs=-1;
-    static bool neutral => p.Steer==0 && p.Pitch==0 && p.Throttle==0 && p.Brake==0;
+    static bool neutral => p.Steer==0 && p.Pitch==0 && p.Throttle==0 && p.Brake==0 && !p.Trick;
     static void Test(bool ok,string label) {
         if(!ok)failures++;
         Console.WriteLine((ok?"PASS ":"FAIL ")+label);
@@ -164,9 +164,12 @@ class Check
     static void Run() {
         Console.WriteLine("SIM standalone .NET, texture stub, actual PhoneLink and Mac plug-in. No Unity or iPhone.");
         Console.WriteLine(touch?"Synthetic touch on real Chromium client":"Synthetic gravity on encrypted Swift client");
+        string staged=Environment.GetEnvironmentVariable("ALT_STAGED_PHONE");
+        if(staged!=null)Require(Regex.IsMatch(staged,@"^mac\.[a-zA-Z0-9]{8}\z"),"invalid staging directory");
+        string bundleRoot=staged==null?"Assets/Altitude/Phone/Plugins":Path.Combine(".work","Phone",staged);
         NativeLibrary.SetDllImportResolver(typeof(PhoneLink).Assembly,(name,assembly,search)=> {
             if(name!="AltitudePhone")return IntPtr.Zero;
-            return NativeLibrary.Load(Path.GetFullPath("Assets/Altitude/Phone/Plugins/AltitudePhone.bundle/Contents/MacOS/AltitudePhone"));
+            return NativeLibrary.Load(Path.GetFullPath(Path.Combine(bundleRoot,"AltitudePhone.bundle/Contents/MacOS/AltitudePhone")));
         });
         p.SetState("menu",0);p.Open(!touch);
         Until("QR",()=>p.QR && p.SecondsToExpiry>0);
@@ -190,6 +193,10 @@ class Check
         stream.Flush();
         Until("client receives QR",()=>p.Connected && !p.QR);
         Test(!p.Calibrated && neutral,"on connection inputs at rest and QR removed");
+        if(touch){
+            Action(12,"vehicle");
+            Test(!p.Calibrated && neutral,"web rally vehicle selection alone never arms input");
+        }
         Action(2,"next");
         // The game requires centering before launch; exercise its actual UI order.
         Test(!p.Calibrated && neutral,"menu navigation available before first center");
@@ -228,6 +235,15 @@ class Check
             ". Driver timing, not motion-to-screen.");
         Test(up<=80,"pedal released within original 80ms observation");
         Test(neutral,"small movements inside both deadzones after fresh sample");
+        if(touch) {
+            Send("grip 0 0");Send("pedal 4 1");
+            Until("handbrake independent of both pedals",()=>p.Trick&&p.Brake==0&&p.Throttle==0);
+            Action(5,"reset");
+            Pump(145);
+            Test(neutral&&p.WaitingForCenter,"held handbrake cannot rearm after reset");
+            Send("pedal 4 0");
+            Until("new released sample",()=>!p.WaitingForCenter&&neutral);
+        }
         Send("pedal 1 1");Send("pedal 2 1");Send("grip 16 -14");
         Until("both axes and pedals held",()=>p.Steer>.3 && p.Pitch<-.5 && p.Throttle==1 && p.Brake==1);
         Action(5,"reset");
@@ -254,6 +270,21 @@ class Check
         Send("pedal 1 1");Send("grip 20 12");
         Until("fresh input after resume",()=>p.Steer>.3&&p.Pitch>.25&&p.Throttle==1);
         Test(true,"fresh input after pause accepted");
+        if(touch){
+            Send("pedal 4 1");
+            Until("steer + throttle + handbrake",()=>p.Trick&&p.Steer>.3&&p.Throttle==1);
+            p.SetState("pause",0);
+            Test(neutral,"pause clears handbrake immediately");
+            Send("grip 0 0");Pump(90);
+            p.SetState("menu",3);Pump(100);
+            Action(8,"calibrate");Action(12,"vehicle");
+            Test(p.Calibrated && neutral,"web plane vehicle selection preserves center");
+            Action(3,"ok");p.SetState("play",3);Pump(120);
+            Send("pedal 4 1");
+            Until("roll",()=>p.Trick);
+            Test(p.Brake==0&&p.Throttle==0,"roll independent of both pedals");
+            Send("grip 0 0");Until("release roll",()=>neutral);
+        }
         if(firstPress)EarlyPedal();
         if(streamTest)Continuous();
         p.SetState("menu",5);Pump(80);
@@ -292,6 +323,7 @@ class Check
             foreach(var row in log.Skip(1)){
                 var values=row.Split(',').Select(s=>double.Parse(s,CultureInfo.InvariantCulture)).ToArray();
                 Require(values.Length==20 && values[0]==++total && values[2]>=lastMs,"record order");
+                Require(values[18]==1||values[18]==3||values[18]==5,"trace flags contain connection state only");
                 lastMs=values[2];raw+=(int)values[5];lockSeen|=values[18]==5;
             }
             Test(lockSeen,"PadEvidence contains reconnect lock");

@@ -112,7 +112,7 @@ namespace Altitude
             if(next!=ScreenState.Play)log.Checkpoint();
             log.Event("phase",Phase+" "+sport);
             if(next!=ScreenState.Play){
-                accumulator=0;car.ClearInput();course?.Clear();axes=default;clearAxes=true;
+                accumulator=0;chordTicks=0;car.ClearInput();course?.Clear();axes=default;clearAxes=true;
                 Shader.SetGlobalFloat("_StopAmount",0);
             }
         }
@@ -128,6 +128,7 @@ namespace Altitude
                 int.TryParse(RunEvidence.Arg("-altLimit"),out inspectSeconds);
             }
             exercise=sport==Rally&&log.Auto&&tape==null?DriveProbe.Begin(log,path):null;
+            BeginSkills();
             tick=hitCount=resets=0;pausedStart=trapTaken=false;snap=true; axes=default;
             LoadBest();
             if(!log.Auto&&!firstRace)log.Run++;
@@ -135,12 +136,13 @@ namespace Altitude
             firstRace=false;
             requireNeutral=!log.Auto && (countdown||phoneActive);
             Change(countdown?ScreenState.Countdown:ScreenState.Play);
-            log.Event("begin",$"sport={sport} mode={(IsTimed?"timed":"free")} source={source} kind={(log.Auto?"auto":retry?"retry":"start")} profile={(testProfile||log.Auto?"test":"real")} rules={ScoreRules} full={Full}");
+            log.Event("begin",$"sport={sport} mode={(IsTimed?"timed":"free")} source={source} kind={(log.Auto?"auto":retry?"retry":"start")} profile={(testProfile||log.Auto?"test":"real")} rules={ScoreRules} full={Full} vehicle={VehicleID}");
         }
         void ResetCar()
         {
             if(state!=ScreenState.Play||sport==PadLab)return;
             current?.Driver?.Reset();
+            drift.Break();chordTicks=0;skillEnd=0;
             if(course!=null)course.Reset(true);else car.Reset(Mathf.Max(0,car.S-8));
             snap=true;resets++;requireNeutral=!log.Auto;Alert(course==null?"已回到路中":IsTimed&&course is AeroSport?"返回安全点    +2 秒":"已回到安全位置");clearAxes=true;axes=default;log.Event("reset",Metres.ToString("F1"));
         }
@@ -161,10 +163,12 @@ namespace Altitude
         }
         void FinishRun()
         {
+            if(sport==Rally)drift.Finish();
             Change(ScreenState.Result);
             bool written=SaveBest();CheckPursuit();
             string stats=$"sport={sport} time={elapsed:F3} offset={course?.Offset??car.Offset:F2} speed={Velocity:F2} hits={hitCount} reset={resets} splits={splitA:F2}/{splitB:F2} exit={trap:F1} penalty={Penalty:F2} score={Score:F3}{RunCounts} eligible={CanSave} previous={oldBest:F3} written={written}";
             Debug.Log("ALTITUDE FINISH "+stats); log.Event("finish",stats);
+            if(sport==Rally)log.Event("drift-result",$"points={drift.Score} bestChain={drift.BestChain} longest={drift.Longest:F2}");
         }
         void HandleAction(string action)=>AcceptInput(action);
         void Controls()
@@ -225,6 +229,7 @@ namespace Altitude
                 int edge=navigation?.Take()??0;
                 if(edge>=11&&edge<=15)direct=edge-11;
                 if(edge==2)selected="length";
+                if(edge==3)selected="vehicle";
                 if(edge==-1||(navigation==null&&(kb.aKey.wasPressedThisFrame||kb.leftArrowKey.wasPressedThisFrame)))selected="prev";
                 else if(edge==1||(navigation==null&&(kb.dKey.wasPressedThisFrame||kb.rightArrowKey.wasPressedThisFrame)))selected="next";
                 else if(kb.spaceKey.wasPressedThisFrame)selected="mode";
@@ -234,7 +239,7 @@ namespace Altitude
                 var a=phone.TakeAction();
                 if(a==null)break;
                 if(showCode)continue;
-                if(menu&&(a=="mode"||a=="length"||a=="next"||a=="prev"))selected??=a;
+                if(menu&&(a=="mode"||a=="length"||a=="next"||a=="prev"||a=="vehicle"))selected??=a;
                 else if(a=="calibrate")HandleAction(a);
                 else if(command==null||a=="pause"||a=="menu")command=a;
             }
@@ -269,9 +274,18 @@ namespace Altitude
                 else if(Full)current.Driver.Read(car,out a.Turn,out a.Gas,out a.Brake);
                 else EchoPilot.Read(car,out a.Turn,out a.Gas,out a.Brake);
                 if(demoPace&&log.Run==1&&sport==Rally&&tick<60){a=default;a.Brake=1;}
+                if(skillProbe!=0)ProbeSkills(ref a);
             } else if(phoneActive){
                 source=phone.Motion?"motion":"touch";
                 a.Turn=phone.Steer;a.Pitch=phone.Pitch;a.Gas=phone.Throttle;a.Brake=phone.Brake;
+                if(sport==Rally||sport==Air){
+                    // The installed native controller has two pedals. Ignore the brief
+                    // overlap of a normal swap and require a fresh chord after pause.
+                    bool both=phone.Transport=="native"&&a.Gas>.9f&&a.Brake>.9f;
+                    chordTicks=both&&!requireNeutral?Math.Min(15,chordTicks+1):0;
+                    a.Trick=phone.Trick||chordTicks==15;
+                    if(chordTicks==15)a.Brake=0;
+                }
             } else {
                 source="keys";a.Keys=true;
                 var k=Keyboard.current;
@@ -281,10 +295,11 @@ namespace Altitude
                     a.Gas=(sport!=Wing&&k.wKey.isPressed)||(!dual&&k.upArrowKey.isPressed)||(sport==Wing&&k.spaceKey.isPressed)?1:0;
                     a.Brake=k.sKey.isPressed||(!dual&&k.downArrowKey.isPressed)||(sport!=Wing&&k.spaceKey.isPressed)?1:0;
                     a.Pitch=(k.downArrowKey.isPressed?1:0)-(k.upArrowKey.isPressed?1:0);
+                    a.Trick=(sport==Air||sport==Rally)&&(k.leftShiftKey.isPressed||k.rightShiftKey.isPressed);
                 }
             }
             if(requireNeutral){
-                requireNeutral=a.Gas>.03f||a.Brake>.03f||Mathf.Abs(a.Turn)>.05f||Mathf.Abs(a.Pitch)>.05f;
+                requireNeutral=a.Trick||a.Gas>.03f||a.Brake>.03f||Mathf.Abs(a.Turn)>.05f||Mathf.Abs(a.Pitch)>.05f;
                 return default;
             }
             return a;
@@ -317,7 +332,9 @@ namespace Altitude
             }
             float before=car.S;
             car.Bank=path.Bank(before);
+            car.Handbrake=sport==Rally&&axes.Trick;
             car.Step(Dt,axes.Turn,axes.Gas,axes.Brake,axes.Keys,path.Curvature(before),path.Grade(before),MountainPath.Half);
+            if(sport==Rally)UpdateDrift();
             int segment=sport!=Rally?0:car.S>=SecondLine?2:car.S>=FirstLine?1:0;
             log.Sample(tick,source,axes,car,resets,sport,segment);
             elapsed=(++tick)/120f;
@@ -423,7 +440,7 @@ namespace Altitude
             views?.Record(chase,course?.Anchor??vehicle,sport,tick,Phase,engine,frame,dt,car.Heading);
             shell?.Pose(car,state==ScreenState.Play?dt:arrival>0?dt*Mathf.Exp(-1.15f*arrival):0);
             sound?.Drive(car,axes,lastImpact,dt,state==ScreenState.Play,studio.Night,silent);
-            Shader.SetGlobalFloat("_StopAmount",arrival>0?1:axes.Brake);
+            Shader.SetGlobalFloat("_StopAmount",arrival>0||car.Handbrake?1:axes.Brake);
             Shader.SetGlobalVector("_WheelLoad",new Vector4(Mathf.Clamp(car.Roll*11,-.71f,.71f),
                 Mathf.Clamp(car.Slip*5,-.73f,.73f),car.S,car.Offset));
             Shader.SetGlobalFloat("_RoadSpeed",state==ScreenState.Play?car.Speed:arrival>0?car.Speed*Mathf.Exp(-1.15f*arrival):0);

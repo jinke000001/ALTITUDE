@@ -40,6 +40,8 @@ small{display:block;font-weight:500;font-size:clamp(11px,3.2dvh,13px);color:var(
 h1{font-size:clamp(22px,8dvh,40px);margin:4px 0 1px;line-height:1.2}
 #hint{color:var(--fg);font-weight:500;font-size:clamp(12px,3.8dvh,16px)}
 #extra,#decision{display:grid;gap:var(--gap);grid-template-columns:repeat(3,minmax(0,1fr))}
+#vehicle{line-height:1.12}
+#vehicle small{font-size:clamp(10px,3dvh,12px);line-height:1.14;color:#b7c8cd}
 #decision{grid-template-columns:1fr 1.25fr}
 #notice{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center}
 #notice h1{font-size:25px;max-width:75vw}
@@ -93,6 +95,13 @@ h1{font-size:clamp(22px,8dvh,40px);margin:4px 0 1px;line-height:1.2}
 #gas:before{background:#23110855}
 #gas i{background:repeating-linear-gradient(112deg,currentColor 0 4px,transparent 4px 8px)}
 #gas.held{transform:translateY(2px) scale(.985);background:linear-gradient(162deg,#ffab78 0%,#ff7b3b 100%);border-color:#ffe3cf;box-shadow:0 2px 18px #ff7a3d88,inset 0 0 0 3px #ffece0}
+/* Keep the throttle and brake in the same columns through the countdown. */
+#pedals.skills{grid-template-rows:minmax(44px,30%) minmax(0,1fr);row-gap:var(--gap);padding-top:0}
+#pedals.skills #brake{grid-column:1;grid-row:2;height:100%}
+#pedals.skills #gas{grid-column:2;grid-row:1/3}
+#trick{grid-column:1;grid-row:1;height:100%;font-size:clamp(16px,5dvh,22px);letter-spacing:.08em;background:linear-gradient(160deg,#243f43,#142a30);color:#aeefe4;border-color:#49777a}
+#trick:disabled{background:#142127;color:#758b93;border-color:#25383f}
+#trick.held{background:#98dcd3;color:#0b2025;border-color:#d6fff6;box-shadow:0 0 16px #98dcd34d}
 
 #portrait{display:none}
 @media(max-height:315px){:root{--gap:5px}body{padding-top:max(5px,env(safe-area-inset-top,0px))}.pedal{gap:3px;border-radius:16px}#pedals{padding-top:2px}#brake{height:82%;min-height:52px}#gas{height:96%;min-height:56px}#summary{padding:5px 12px}button{border-radius:12px}#sheet{grid-template-rows:minmax(0,1fr) 43px 44px}#select{grid-template-columns:18% minmax(0,1fr) 18%}#stage{font-size:11px}h1{margin-top:1px}#dial{width:min(94%,176px)}}
@@ -120,7 +129,9 @@ h1{font-size:clamp(22px,8dvh,40px);margin:4px 0 1px;line-height:1.2}
     <button id="right"><b>›</b><span>下一项</span></button>
   </div>
   <div id="extra">
-    <button id="aux">计时 / 自由</button><button id="distance" class="secondary" hidden>短线 / 全程</button><button id="map" class="secondary">山图</button><button id="sensitivity">灵敏度 · 标准</button>
+    <button id="aux">计时 / 自由</button><button id="distance" class="secondary" hidden>短线 / 全程</button>
+    <button id="vehicle" class="secondary" hidden><span>换车</span><small>看 Mac</small></button>
+    <button id="map" class="secondary">山图</button><button id="sensitivity">灵敏度 · 标准</button>
   </div>
   <div id="decision"><button id="center" class="secondary">回正</button><button id="go" class="primary">出发</button></div>
 </section>
@@ -147,6 +158,7 @@ h1{font-size:clamp(22px,8dvh,40px);margin:4px 0 1px;line-height:1.2}
   </div>
   <div id="trim"><small id="guide" aria-live="polite">触控模式</small><button id="pause">暂停</button><button id="reset">回到路上</button><button id="recenter" class="secondary">回正</button></div>
   <div id="pedals">
+    <button id="trick" type="button" hidden>手刹</button>
     <button class="pedal" id="brake"><strong>刹车</strong><i></i></button>
     <button class="pedal" id="gas"><strong>油门</strong><i></i></button>
   </div>
@@ -195,8 +207,8 @@ const id=HEX32.test(savedId)?savedId:Array.from(crypto.getRandomValues(new Uint8
 if(HEX64.test(activeSecret))storeSet('alt_pad_i',id);
 let ws=null,tick=0,seq=0,latest=0,attempt=0,retry=null,standby=false,expired=false,wakeLock=null,zeroGuard=null;
 let contactAt=performance.now();
-let screen=-1,sport=-1,centered=false,lost=false,issue=0,level=1,seen=false;
-let x=0,y=0,gas=0,brake=0,stick=null,gasId=null,brakeId=null;
+let screen=-1,sport=-1,centered=false,lost=false,issue=0,level=1,seen=false,menuEpoch=0;
+let x=0,y=0,gas=0,brake=0,stick=null,gasId=null,brakeId=null,trickId=null;
 const landscape=()=>innerWidth>innerHeight;
 function keepAwake(){
   if(document.hidden||standby||expired||wakeLock||!navigator.wakeLock)return;
@@ -263,6 +275,11 @@ function draw(){
   $('turn').textContent='触控已连接，横握手机';
   $('portraitHelp').textContent='画面不转时，在控制中心检查「竖排方向锁定」。想用体感，请在 Mac 按 M，用手柄 App 扫码。';
   $('brake').firstElementChild.textContent=v[2];$('gas').firstElementChild.textContent=v[3];
+  const skills=sport===0||sport===3;
+  $('pedals').classList.toggle('skills',skills);
+  $('trick').hidden=!skills;
+  $('trick').disabled=screen!==2;
+  $('trick').textContent=sport===3?'横滚':'手刹';
   $('stickTitle').textContent=v[4];$('stickHelp').textContent=v[5];
   $('stick').classList.toggle('steer-focus',sport===0||sport===6);
   guide(false);
@@ -286,6 +303,9 @@ function draw(){
   $('aux').hidden=!menu||sport>=5;
   $('distance').hidden=!offersLength();
   $('distance').disabled=lost;
+  $('vehicle').hidden=!menu||!skills;
+  $('vehicle').disabled=lost;
+  $('vehicle').firstElementChild.textContent=sport===3?'换机':'换车';
   $('map').hidden=!menu;
   $('left').classList.toggle('secondary',relay);
   const extras=Array.from($('extra').children).filter(node=>!node.hidden).length;
@@ -300,11 +320,13 @@ function draw(){
 function send(action=0){
   if(!ws||ws.readyState!==1||!tick||(!landscape()&&action!==10)||document.hidden&&action!==10)return;
   if(ws.bufferedAmount>2048){disconnect();return}
-  ws.send(['p',tick,++seq,Math.floor(performance.now()*1000),x.toFixed(4),y.toFixed(4),0,gas+brake,action,levels[level]].join('|'));
+  const trick=trickId!==null;
+  const kind=action===12?'v'+sport:trick?'p2':'p';
+  ws.send([kind,tick,++seq,Math.floor(performance.now()*1000),x.toFixed(4),y.toFixed(4),0,gas+brake+(trick?4:0),action,levels[level]].join('|'));
 }
 function neutral(){
-  x=y=gas=brake=0;stick=gasId=brakeId=null;
-  for(const id of ['stick','gas','brake'])$(id).classList.remove('held');
+  x=y=gas=brake=0;stick=gasId=brakeId=trickId=null;
+  for(const id of ['stick','gas','brake','trick'])$(id).classList.remove('held');
   resetDialVisual();
 }
 function tooLate(){
@@ -313,7 +335,7 @@ function tooLate(){
   return true;
 }
 function disconnect(){
-  neutral();tick=0;centered=false;
+  neutral();tick=0;centered=false;menuEpoch++;
   const peer=ws;ws=null;
   if(peer)peer.close();
   if(standby||expired||tooLate())return;
@@ -350,6 +372,7 @@ function connect(){
     if(!sports[r]||n<=tick)return;
     if(reportsRoute&&((r<5?a!==1&&a!==2:a!==0)||(a===2&&!(routeMask&(1<<r)))))return;
     const moved=s!==screen||r!==sport;
+    if(moved||lost!==!!l||reportedRoute!==a)menuEpoch++;
     const changed=!tick||moved||centered!==!!c||lost!==!!l||issue!==p||a!==reportedRoute;
     reportedRoute=a;
     if((moved&&!(screen===1&&s===2&&sport===r))||!c||l)neutral();
@@ -410,7 +433,7 @@ function clearStuckTouches(e){
   if(!e.touches||e.touches.length===0){
     if(e.type==='touchcancel'){neutral();send();return}
     zeroGuard=setTimeout(()=>{
-      if(stick||gasId!==null||brakeId!==null){neutral();send()}
+      if(stick||gasId!==null||brakeId!==null||trickId!==null){neutral();send()}
     },36);
   }
 }
@@ -421,11 +444,12 @@ window.addEventListener('touchcancel',clearStuckTouches,{passive:true});
 // magnifier loupe and double-tap zoom even on <button> elements while staying 100% compatible
 // with mouse clicks, Playwright .tap(), and WebKit .click().
 function bindTap(el,fn){
-  let activeId=null, lastTouchTap=-1e9;
+  let activeId=null, lastTouchTap=-1e9, pressedAt=0;
   el.addEventListener('touchstart',e=>{
     e.preventDefault();
     if(el.disabled||activeId!==null||!e.changedTouches.length)return;
     activeId=e.changedTouches[0].identifier;
+    pressedAt=menuEpoch;
     el.classList.add('held');
   },{passive:false});
   el.addEventListener('touchend',e=>{
@@ -438,7 +462,7 @@ function bindTap(el,fn){
     const r=el.getBoundingClientRect();
     if(!el.disabled&&t.clientX>=r.left-10&&t.clientX<=r.right+10&&t.clientY>=r.top-10&&t.clientY<=r.bottom+10){
       lastTouchTap=performance.now();
-      fn();
+      if(pressedAt===menuEpoch)fn();
     }
   },{passive:false});
   el.addEventListener('touchcancel',()=>{activeId=null;el.classList.remove('held')});
@@ -454,6 +478,7 @@ bindTap($('pause'),()=>action(4));bindTap($('reset'),()=>action(5));
 bindTap($('left'),()=>action(screen===0?1:screen===4&&sport===1?2:6));
 bindTap($('right'),()=>action(screen===0?2:7));
 bindTap($('distance'),()=>{if(offersLength()&&!lost)action(11)});
+bindTap($('vehicle'),()=>{if(screen===0&&(sport===0||sport===3)&&!lost)action(12)});
 bindTap($('aux'),()=>action(9));bindTap($('map'),()=>action(7));
 bindTap($('go'),()=>action(screen===4?6:3));
 bindTap($('sensitivity'),()=>{level=(level+1)%3;draw();send()});
@@ -484,23 +509,25 @@ function updateDialArc(dx,dy,mag){
   arc.setAttribute('d',`M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`);
 }
 function release(token){
-  if((!stick||stick.id!==token)&&gasId!==token&&brakeId!==token)return;
+  if((!stick||stick.id!==token)&&gasId!==token&&brakeId!==token&&trickId!==token)return;
   if(stick&&stick.id===token){stick=null;x=y=0;$('stick').classList.remove('held');resetDialVisual();}
   if(gasId===token){gasId=null;gas=0;$('gas').classList.remove('held')}
   if(brakeId===token){brakeId=null;brake=0;$('brake').classList.remove('held')}
+  if(trickId===token){trickId=null;$('trick').classList.remove('held')}
   send();
 }
-for (const tag of ['gas','brake','stick']) {
+for (const tag of ['gas','brake','stick','trick']) {
  const el=$(tag);
- // Explicitly preventDefault on touchstart/touchmove on the 3 held gameplay surfaces so
+ // Explicitly preventDefault on touchstart/touchmove on the held gameplay surfaces so
  // iOS Chrome / Safari NEVER activates the long-press magnifier loupe or window zoom.
  el.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
  el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
  el.addEventListener('pointerdown',e=>{
-   if(!tick||$('play').hidden||e.button!==0)return;
+   if(!tick||$('play').hidden||el.hidden||el.disabled||e.button!==0)return;
    e.preventDefault();
    if(tag==='gas'){if(gasId!==null)return;gasId=e.pointerId;gas=1}
    if(tag==='brake'){if(brakeId!==null)return;brakeId=e.pointerId;brake=2}
+   if(tag==='trick'){if(trickId!==null)return;trickId=e.pointerId}
    if(tag==='stick'){
      if(stick)return;
      sizeDial();

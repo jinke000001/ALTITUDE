@@ -52,7 +52,10 @@ def records(stream):
                 or not 0 <= r["screen"] <= 5 or not 0 <= r["sport"] <= 6
                 or r["flags"] not in (1, 3, 5) or not (0 <= r["action"] <= 9 or
                     (r["action"] == 11 and r["screen"] == 0 and r["sport"] < 5 and r["flags"] == 1 and
-                     all(r[k] == 0 for k in ("steer","pitch","throttle","brake"))))
+                     all(r[k] == 0 for k in ("steer","pitch","throttle","brake"))) or
+                    (r["action"] == 12 and r["screen"] == 0 and r["sport"] in (0, 3) and
+                     r["flags"] in (1, 3) and r["raw"] == 1 and r["sample_us"] > 0 and
+                     all(r[k] == 0 for k in ("motion","x","y","z","steer","pitch","throttle","brake"))))
                 or not .6 <= r["sensitivity"] <= 1.401):
             raise fail
         yield line, r

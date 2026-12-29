@@ -21,7 +21,7 @@ namespace Altitude
                 };
             }
             Edge("leftArrow",-1);Edge("rightArrow",1);
-            Edge("a",-1);Edge("d",1);Edge("l",2);
+            Edge("a",-1);Edge("d",1);Edge("l",2);Edge("v",3);
             for(int n=1;n<=5;n++)Edge(n.ToString(),10+n);
             group.Enable();
         }

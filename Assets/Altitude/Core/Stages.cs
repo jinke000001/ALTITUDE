@@ -16,19 +16,19 @@ namespace Altitude
             public EastDriver Driver;
             public Highlands World;
             public Transform Vehicle,Body;
-            public CarModel Car;
+            public CarModel Car,SecondCar;
             public RearCamera Rear;
             public RainMirror Mirror;
             public HillAudio Sound;
             public GameObject Forest,LowForest,Cirques;
-            public readonly Discipline[] Sports=new Discipline[10];
-            public readonly GameObject[] Actors=new GameObject[10];
+            public readonly Discipline[] Sports=new Discipline[12];
+            public readonly GameObject[] Actors=new GameObject[12];
             public void Hide(){Scene.Root.gameObject.SetActive(false);}
         }
         Stage night,day,practice,current;
-        bool loadedFull;
+        bool loadedFull,loadedVariant;
         // Keep actor identity independent of the length selected on the next menu frame.
-        int ActorSlot=>sport+(loadedFull?5:0);
+        int ActorSlot=>sport==Air&&loadedVariant?(loadedFull?11:10):sport+(loadedFull?5:0);
         Stage Driving(bool lab)
         {
             var state=lab?practice:night;
@@ -117,11 +117,18 @@ namespace Altitude
             vehicle=desired.Vehicle;body=desired.Body;shell=desired.Car;
             rear=desired.Rear;sound=desired.Sound;course=null;
             studio.Enter();
-            sport=id;snap=true;loadedFull=LongRoute(id);
+            sport=id;snap=true;loadedFull=LongRoute(id);loadedVariant=AlternateVehicle;
         }
         void LoadRally(bool lab)
         {
             SetStage(Driving(lab),lab?CarLab:Rally);
+            car.Coupe=loadedVariant;
+            if(!lab){
+                if(loadedVariant)current.SecondCar??=new CarModel(studio,vehicle,body,true);
+                current.Car.Show(!loadedVariant);
+                current.SecondCar?.Show(loadedVariant);
+                shell=loadedVariant?current.SecondCar:current.Car;
+            }
             if(Full){
                 var east=valley.East.Path;
                 path=east;
@@ -147,7 +154,7 @@ namespace Altitude
                     state.Sports[slot]=id switch {
                         Ski=>new Skiing(studio,valley,log,tour,Full),
                         Bike=>new Downhill(studio,valley,log,tour,!tour&&Full),
-                        Air=>tour?new BushPilot(studio,valley,log,true):new Scout(studio,valley,log,Full),
+                        Air=>tour?new BushPilot(studio,valley,log,true):new Scout(studio,valley,log,Full,loadedVariant),
                         Wing=>Full?new RidgeWingsuit(studio,valley,log):new Wingsuit(studio,valley,log),
                         _=>throw new ArgumentException("Unavailable sport")
                     };

@@ -60,8 +60,11 @@ namespace Altitude
         void Stroke(float x,float y,float dx,float dy,float width,Color color)
         {
             var m=GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(dy,dx)*Mathf.Rad2Deg,new Vector2(x,y));
-            Block(x,y-width*.5f,Mathf.Sqrt(dx*dx+dy*dy),width,color);
+            // Build the stroke in design coordinates, then apply the HUD scale.
+            // Rotating around an unscaled screen pivot splits the menu mark on Retina.
+            GUI.matrix=m*Matrix4x4.TRS(new Vector3(x,y,0),
+                Quaternion.Euler(0,0,Mathf.Atan2(dy,dx)*Mathf.Rad2Deg),Vector3.one);
+            Block(0,-width*.5f,Mathf.Sqrt(dx*dx+dy*dy),width,color);
             GUI.matrix=m;
         }
         void Mark(float x,float y)
@@ -119,6 +122,11 @@ namespace Altitude
                 Text(phoneActive?"点计时 / 自由":"空格切换",x+165,ey+12,218,48,20,Faint);
                 if(IsTimed&&oldBest>0)Text("最佳    "+Clock(oldBest),x+300,ey+12,238,48,22,Paper,TextAnchor.MiddleRight);
                 Block(x,ey+71,539,1,Fade(Faint,.29f));
+            }
+            if(sport==Rally||sport==Air){
+                Text(VehicleLabel,x,y+425,340,53,22,Paper);
+                string key=phoneActive&&phone.Transport=="web"?"手机点":"V   ";
+                Text(key+(sport==Rally?"换车":"换机"),x+308,y+425,230,53,21,Ice,TextAnchor.MiddleRight,false,true);
             }
             string ok=NeedCenter?PadWait:phoneActive?"手机上点出发":"回车    出发";
             Button(x,y+486,303,ok);
@@ -183,6 +191,10 @@ namespace Altitude
                 bool rising=course.LowerMetricBetter?trap<priorExit:trap>=priorExit;
                 Row(course is Skiing skier?$"通过 {skier.Passed} 门":course.MetricTitle,sport==Ski?$"内槽 {trap:0}{course.MetricUnit}":course.MetricText,IsTimed&&priorExit>0?(trap-priorExit).ToString(sport==Ski?"+0;-0;0":"+0.0;-0.0;0.0")+(sport==Ski?" 门":course.MetricUnit):"",rising);
             }
+            if(sport==Rally&&drift.Score>0)
+                Row("漂移得分",drift.Score+" 分",$"最远 {drift.Longest:0} m"+(drift.BestChain>1?"    ×"+drift.BestChain:""));
+            if(course is Scout flyer&&flyer.Rolls>0)
+                Row("横滚",flyer.Rolls+" 次","穿心 "+flyer.Linked+" 次",flyer.Linked>0);
             Row("碰撞与复位",hitCount+" 次碰撞",resets+" 次复位",resets==0);
             if(NeedCenter){
                 Text(PadGuide,x,ry+43,934,60,23,Bright);

@@ -51,6 +51,7 @@ namespace Altitude
             float amount=muted?0:running?.88f:.09f;
             float f=1-Mathf.Exp(-14*dt);
             float gearTone=.36f+car.Rpm*1.28f+(car.Gear-1)*.032f+.11f*a.Gas-.22f*car.ShiftCut;
+            if(car.Coupe)gearTone+=.045f+car.Rpm*.078f;
             rev=Mathf.Lerp(rev,Mathf.Clamp(gearTone,.30f,1.88f),f);
             engine.pitch=rev;
             float cutDip=1-.38f*car.ShiftCut;
@@ -60,7 +61,8 @@ namespace Altitude
             air.pitch=.78f+.012f*v;
             float slipMag=Mathf.Abs(car.Slip);
             float driftCue=Mathf.InverseLerp(.022f,.24f,slipMag);
-            tires.volume=Mathf.Lerp(tires.volume,amount*(.36f*driftCue+.19f*a.Brake*Mathf.Clamp01(v/17)),f);
+            float skid=car.Handbrake?Mathf.Max(a.Brake,.85f):a.Brake;
+            tires.volume=Mathf.Lerp(tires.volume,amount*(.36f*driftCue+.19f*skid*Mathf.Clamp01(v/17)),f);
             tires.pitch=.76f+Mathf.Min(1,v*.026f)*.34f+.16f*driftCue;
             cooldown-=dt;popCooldown-=dt;
             if(running&&!muted&&car.Backfire>.45f&&lastBackfire<=.45f&&popCooldown<=0){

@@ -28,6 +28,10 @@ import Network
         for entry in [
             "","x|1|2|3|0|0|0|0|0|100","p|1|2|3|0|0|0|0|0|100|",
             "p|1|2|3|0|0|0|4|0|100","p|1|2|3|0|0|0|1|12|100",
+            "p2|1|2|3|0|0|0|3|0|100","p2|1|2|3|0|0|0|8|0|100",
+            "p|1|2|3|0|0|0|0|12|100","p2|1|2|3|0|0|0|4|12|100",
+            "v1|1|2|3|0|0|0|0|12|100","v0|1|2|3|0|0|0|0|3|100",
+            "v0|1|2|3|0.1|0|0|0|12|100","v3|1|2|3|0|0|0|1|12|100",
             "p|1|2|3|0|0|0|1|8|141","p|1|2|3|0|0|0|1|8|59",
             "p|1|2|-1|0|0|0|1|8|100","p|1|0|1|0|0|0|1|8|100",
             "p|0|2|1|0|0|0|1|8|100","p|1|2|3|0|0|0|0|0"
@@ -172,9 +176,91 @@ import Network
         print("PASS synthetic both landscape orientations, turns=\(turns) returns=\(returns), peak small-angle input=\(drift), stale-sensor and invalid grip lock")
     }
 
+    static func trickPedal() {
+        for s in 0...6 {
+            let g=InputGate(motion:false,screen:.play,sport:s)
+            g.attach(0)
+            func press(_ seq:Int,_ mask:Int)->Bool {
+                let time=Double(seq)*0.01
+                _=g.heartbeat(time)
+                let frame=PadFrame("p2|\(g.serial)|\(seq)|\(seq)|0|0|0|\(mask)|0|100")!
+                return g.accept(frame,now:time+0.001)
+            }
+            let allowed=s==0 || s==3
+            expect(press(1,4)==allowed && g.axes.neutral,"only the selected sports accept the extra bit, none before calibration")
+            if !allowed { continue }
+            _=g.heartbeat(0.02)
+            g.accept(packet(g.serial,2,2,action:8),now:0.021)
+            expect(press(3,7) && g.axes.trick && g.axes.throttle==1 && g.axes.brake==1,"all three pedals independent")
+            expect(press(4,4) && !g.axes.neutral && g.axes.throttle==0 && g.axes.brake==0,"trick alone")
+            g.check(0.30)
+            expect(g.lost && g.axes.neutral,"watchdog releases trick")
+        }
+        for native in [true,false] {
+            let g=InputGate(motion:native,screen:native ? .play : .countdown,sport:0)
+            g.attach(0)
+            _=g.heartbeat(0.01)
+            let f=PadFrame("p2|1|1|1|0|0|0|4|0|100")!
+            expect(!g.accept(f,now:0.011) && g.axes.neutral,"native and countdown reject extended pedal")
+        }
+        print("PASS touch-only trick, legacy mask, sport guards, simultaneous pedals and watchdog")
+    }
+
+    static func vehicleSelection() {
+        func request(_ g:InputGate,_ sport:Int,_ seq:Int,_ at:Double) {
+            _=g.heartbeat(at)
+            let frame=PadFrame("v\(sport)|\(g.serial)|\(seq)|\(seq)|0|0|0|0|12|100")!
+            expect(g.accept(frame,now:at),"valid request")
+        }
+        for native in [false,true] {
+            for screen in (0...5).compactMap(PlayScreen.init(rawValue:)) {
+                for sport in 0...6 {
+                    for selected in [0,3] {
+                        let g=InputGate(motion:native,screen:screen,sport:sport)
+                        g.attach(0)
+                        request(g,selected,1,0.01)
+                        let allowed = !native && screen == .menu && sport == selected
+                        expect(g.take(0.011)==(allowed ? 12 : 0) && g.axes.neutral,"match web menu and sport")
+                    }
+                }
+            }
+        }
+        let g=InputGate(motion:false,screen:.menu,sport:0)
+        g.routeMask=31
+        g.attach(0,length:true)
+        func edge(_ seq:Int,_ action:Int,_ at:Double) {
+            _=g.heartbeat(at)
+            g.accept(packet(g.serial,seq,seq,action:action),now:at)
+        }
+        request(g,0,1,0.01)
+        request(g,0,2,0.11)
+        edge(3,3,0.15)
+        expect(g.take(0.16)==12 && g.take(0.16)==0,"one change only, no queued start")
+        edge(4,11,0.22)
+        request(g,0,5,0.32)
+        expect(g.take(0.32)==11 && g.take(0.32)==0,"length retains priority")
+        edge(6,2,0.42)
+        request(g,0,7,0.52)
+        expect(g.take(0.52)==2 && g.take(0.52)==0,"queued sport change cannot switch vehicle")
+        request(g,0,8,0.62)
+        g.setState(.menu,sport:3)
+        expect(g.take(0.63)==0,"sport swap drops unconsumed action")
+        request(g,3,9,0.72)
+        g.detach()
+        expect(g.take(0.73)==0,"disconnect flushes unconsumed action")
+        g.attach(0.80)
+        request(g,3,1,0.81)
+        expect(g.take(0.81)==0 && g.lost,"reconnect locked")
+        edge(2,8,0.90)
+        expect(g.take(0.90)==8 && !g.lost,"recenter after reconnect")
+        request(g,3,3,1.00)
+        expect(g.take(1.00)==12 && g.calibrated && g.axes.neutral,"preserve calibration")
+        print("PASS vehicle selection scoping, queue barriers, disconnect, recovery and calibration")
+    }
+
     static func main() {
         print("SIM deterministic gate tests. No phone, radio, elapsed wall time or Unity.")
-        parser();filtering();motion()
+        parser();filtering();motion();trickPedal();vehicleSelection()
         print("PASS \(checks) assertions")
     }
 }

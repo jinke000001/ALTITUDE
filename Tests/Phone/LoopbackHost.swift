@@ -13,6 +13,10 @@ import Foundation
         let short = CommandLine.arguments.contains("--short")
         server = PhoneServer(queue: .main, motion: secure, screen: .menu, sport: 0,
                             inviteLifetime: short ? 1.2 : 120, resumeLifetime: short ? 1.2 : 120)
+        if CommandLine.arguments.contains("--full-routes") {
+            server.gate.routeMask=31
+            server.gate.selectedRoutes=31
+        }
         let test = LocalAddress(ip: .loopback, mask: [255,0,0,0])
         server.start(on: test)
         timer.setEventHandler {
@@ -26,7 +30,7 @@ import Foundation
             let gate = server.gate
             gate.check(t)
             let a = gate.axes
-            let state = "\(server.flags) \(gate.screen.rawValue) \(gate.sport) \(Int(a.steer*100)) \(Int(a.pitch*100)) \(Int(a.throttle)) \(Int(a.brake)) \(gate.problem)"
+            let state = "\(server.flags) \(gate.screen.rawValue) \(gate.sport) \(Int(a.steer*100)) \(Int(a.pitch*100)) \(Int(a.throttle)) \(Int(a.brake)) \(gate.problem) \(a.trick ? 1 : 0)"
             if previous != state {
                 previous = state
                 output("state " + state)

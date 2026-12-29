@@ -40,7 +40,10 @@ namespace Altitude
             driftLag=Mathf.Lerp(driftLag,targetLag,slipRate);
             float targetFlex=path.Lab?0:Mathf.Clamp(car.LongAccel*.042f,-.32f,.36f);
             accelFlex=Mathf.Lerp(accelFlex,targetFlex,snap?1:1-Mathf.Exp(-dt*6.4f));
-            float target=path.Bearing(s)+car.Heading*.64f+Mathf.Clamp(preview*bias,-.15f,.15f)+driftLag*.24f;
+            // Above normal cornering slip, ease the lens towards the velocity
+            // vector so the player can see the countersteer and the exit.
+            float drift=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.16f,.38f,Mathf.Abs(driftLag)));
+            float target=path.Bearing(s)+car.Heading*.64f+Mathf.Clamp(preview*bias,-.15f,.15f)+driftLag*(.24f+.34f*drift);
             if(arrival>0)target+=Mathf.SmoothStep(0,.34f,Mathf.Clamp01(arrival/3.7f));
             float alpha=snap?1:1-Mathf.Exp(-dt*(trail?10.2f:12.6f));
             heading=Mathf.Lerp(heading,target,alpha);
@@ -56,7 +59,7 @@ namespace Altitude
             // Track the outside of the first corner briefly to separate the
             // bridge lamps from the foreground guardrail. Fade by the first apex.
             float reveal=opening*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,103,s)));
-            float slide=parallax.x*reveal-driftLag*.78f;
+            float slide=parallax.x*reveal-driftLag*(.78f-.61f*drift);
             behind-=right*slide;
             float side=Vector3.Dot(behind-anchor,right);
             behind-=right*(side-Mathf.Clamp(side,-3.68f,3.68f));
@@ -70,7 +73,7 @@ namespace Altitude
             float open=path.Lab?0:1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,72,s));
             Vector3 aim=p+Vector3.up*(path.Lab?1.04f:1.22f+.20f*open+.15f*opening)+(Quaternion.Euler(0,angle*Mathf.Rad2Deg,0)*f)*4.5f;
             aim.y+=path.Grade(s)*4.5f;
-            aim+=right*(parallax.x*reveal*.45f-driftLag*.24f);
+            aim+=right*(parallax.x*reveal*.45f+driftLag*(-.24f+.81f*drift));
             behind.y+=parallax.y*reveal;
             camera.transform.SetPositionAndRotation(behind,Quaternion.LookRotation(aim-behind)*Quaternion.AngleAxis(lean*Mathf.Rad2Deg,Vector3.forward));
             Shader.SetGlobalVector("_RoadEye",new Vector4(s-dist-path.EchoStart,Mathf.Clamp(side,-3.68f,3.68f),behind.y-anchor.y,0));

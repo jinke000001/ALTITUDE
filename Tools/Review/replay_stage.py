@@ -32,6 +32,10 @@ def stage(command,args):
         return result[0] if result else None
     kind=field('sport')
     if kind not in ('0','1','2','3','4','6'):raise ValueError('invalid replay sport')
+    default={'0':'zy4','3':'scout'}.get(kind,'standard')
+    machine=field('vehicle') or default
+    if value('-altVehicle',default)!=machine:
+        raise ValueError('replay requires vehicle '+machine)
     options=STAGES[int(kind)]
     full=field('full')
     if full is None:

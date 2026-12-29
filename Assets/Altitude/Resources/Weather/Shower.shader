@@ -68,14 +68,16 @@ Shader "Altitude/Shower"{
                     float wet=.52+.23*sin(_WheelLoad.z*.48+side*1.254)+.17*sin(_WheelLoad.z*.77+side*.81+_WheelLoad.w*.97);
                     float film=.38+.48*wet+.34*load;
                     float trail=life*lerp(1.25,3.75,speed)*(.42+seed.z*.58+.16*load);
-                    float drift=-trail*_WheelLoad.y*1.35;
+                    float kick=smoothstep(.39,.73,abs(_WheelLoad.y))*speed;
+                    float drift=-trail*_WheelLoad.y*(1.35-.61*kick);
                     float swirl=sin(life*7.2+seed.x*31.4)*(.05+.14*life);
                     float width=.09+life*(.32+speed*.48);
                     float x=side*(.83+(.14+.46*random.g)*life)+width*(random.r*2-1)+drift+swirl;
-                    float y=.05+life*(.26+random.b*.56)*(.52+.34*speed+.24*load)-.34*life*life;
+                    float y=.05+life*(.26+random.b*.56)*(.52+.34*speed+.24*load+.75*kick)-.34*life*life;
                     float3 roadUp=cross(_CarAim.xyz,_CarSide.xyz);
                     pos=_CarPos.xyz-_CarAim.xyz*(1.68+trail)+_CarSide.xyz*x+roadUp*y;
                     float flow=smoothstep(2.0,14.,_RoadSpeed)*smoothstep(0.,.08,life)*(1.-smoothstep(.34,1.,life))*film;
+                    flow*=1.+kick*(1.34+.88*load);
                     float lampReach=exp(-trail*1.15)*exp(-abs(abs(x)-.74)*2.1);
                     half3 redGlow=half3(.72,.038,.005)*lampReach*(.36+saturate(_StopAmount*3.2)*1.25);
                     if(seed.z>.50){

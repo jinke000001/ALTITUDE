@@ -15,6 +15,13 @@ namespace Altitude
         ValleyFlight Plane=>route.Craft;
         float rotor,pan,tilt,roll,boost,minClear,clearance;
         int accurate,revives;
+        int rollSign;
+        bool held,linkReady;
+        public int Rolls {get;private set;}
+        public int Linked {get;private set;}
+        public bool LinkReady=>linkReady;
+        public bool Rolling=>Plane.Rolling;
+        public float RollAngle=>Plane.RollDegrees;
         bool recoverTest;
         readonly float surveySlope,surveyOffset,surveyHeight;
         public override Vector3 Beacon=>route.Target.Centre;
@@ -33,7 +40,7 @@ namespace Altitude
         public override string MetricUnit=>" kt";
         public override string FinalSection=>route.Extended?"冰川源头":"冰川谷口";
         public override string SplitName(int n)=>route.Extended?(n==1?"冰川谷口":"双谷汇流"):(n==1?"赤弓桥":"三叠瀑");
-        public override string Counts=>$" gates={route.Next} core={accurate} misses={Misses} bridge={(route.Next<2?"none":route.Under?"under":"over")}";
+        public override string Counts=>$" gates={route.Next} core={accurate} misses={Misses} bridge={(route.Next<2?"none":route.Under?"under":"over")} rolls={Rolls} linked={Linked}";
         public override string Status=>Plane.Speed<30?"空速低    加油门":route.Next>0?$"穿越   {route.Next} / {GateCount}":null;
         public override string Hint{
             get{
@@ -60,9 +67,10 @@ namespace Altitude
             }
         }
 
-        public Scout(Studio s,Highlands w,RunEvidence log,bool extended=false):base(s,w,log)
+        public Scout(Studio s,Highlands w,RunEvidence log,bool extended=false,bool falcon=false):base(s,w,log)
         {
             route=new HeadwaterTrack(extended);
+            Plane.Sport=falcon;
             string branch=RunEvidence.Arg("-altBranch","under");
             over=branch=="high"||branch=="both";outer=branch=="outer"||branch=="both";idle=branch=="coast";full=branch=="throttle";
             digital=RunEvidence.Arg("-altKeys")=="1";recoverTest=branch=="strike";
@@ -79,7 +87,7 @@ namespace Altitude
                 };
                 surveyHeight=branch=="pass-over"?22.7f:crown?11.7f:trunk?4.25f:surveySlope>.1f?3.34f:2.25f;
             }
-            var rig=new SportRig(s,actor,"Actors/Scout","Propeller",null,2.246f);
+            var rig=new SportRig(s,actor,falcon?"Actors/Falcon":"Actors/Scout","Propeller",null,2.246f);
             prop=rig.Joint("Propeller",Vector3.forward);
             aileronL=new SurfaceServo(rig.Joint("AileronL",Vector3.right),-16,87);
             aileronR=new SurfaceServo(rig.Joint("AileronR",Vector3.right),16,87);
@@ -87,14 +95,15 @@ namespace Altitude
             rudder=new SurfaceServo(rig.Joint("Rudder",Vector3.up),9,82);
             motor=new FieldAudio(actor,"Scout");air=new FieldAudio(actor,"Air");
             falls=new FieldAudio(actor,"Creek");bump=new FieldAudio(actor,"Land",false);
-            proof.Event("airframe","scout-wing-2");
+            proof.Event("airframe",falcon?"falcon":"scout-wing-2");
             proof.Event("ledge-crown","trunk");
             proof.Event("survey",$"plane {(extended?HeadwaterTrack.Length:HeadwaterLine.Join):F0} m {branch} tour=False");
         }
         public override void Reset(bool rescue)
         {
-            if(!rescue){revives=Sector=Misses=accurate=0;minClear=999;Metric=0;rotor=0;}
+            if(!rescue){revives=Sector=Misses=accurate=Rolls=Linked=0;minClear=999;Metric=0;rotor=0;}
             else revives++;
+            linkReady=held=false;rollSign=0;
             route.Reset(rescue);
             if(!rescue&&surveySlope>0){
                 var road=world.East.Path;
@@ -109,7 +118,44 @@ namespace Altitude
             Hit=Applied=0;Notice=null;clearance=route.Margin(surface);
             pan=Plane.Heading;tilt=Plane.Climb;roll=boost=0;
         }
-        public override void Clear(){route.Clear();Applied=0;pilot.Reset();}
+        public override void Clear(){route.Clear();Applied=0;pilot.Reset();held=false;}
+        string RollBlock()
+        {
+            var v=Plane;
+            if(v.Speed<34)return "加速到 67 kt 再横滚";
+            if(Abs(v.Climb)>.44f||Abs(v.Bank)>.69f)return "先改平机身";
+            if(clearance<13)return "净空不足    先拉升";
+            // A rising valley or the arch can be closer than the ground below.
+            // Sample the current trajectory only on a button edge. An accepted
+            // roll still collides at every physics tick, including both wingtips.
+            for(int i=1;i<=6;i++){
+                float t=i*.26f;
+                Vector3 p=v.Position+v.Velocity*t;
+                p.y-=2.15f*t*t;
+                if(p.y-surface(p.x,p.z,p.y+6)<7||AirTrack.BridgeMargin(p,6)<0)
+                    return "前方净空不足";
+            }
+            if(route.Next==GateCount-1&&route.Target.Lead(v.Position)<v.Speed*1.7f)
+                return "接近终点    保持平飞";
+            return null;
+        }
+        void RequestRoll(Axes a,int tick)
+        {
+            bool edge=a.Trick&&!held;
+            held=a.Trick;
+            if(!edge||Plane.Rolling)return;
+            int side=a.Turn<-.12f?-1:1;
+            string reason=RollBlock();
+            if(reason==null&&!Plane.TryRoll(side))reason="稍候再横滚";
+            if(reason!=null){
+                Notice=reason;
+                proof.Event("roll-blocked",$"tick={tick} reason={reason}");
+                return;
+            }
+            linkReady=false;
+            rollSign=side;
+            proof.Event("roll-start",$"tick={tick} side={side} kt={Speed*1.94384f:F1} clearance={clearance:F2}");
+        }
         public override Axes Assist()
         {
             if(surveySlope>0&&revives==0)return new Axes{Pitch=-Atan(surveySlope)/.693f};
@@ -128,6 +174,8 @@ namespace Altitude
             Vector3 before=v.Position,alternate=Alternate;
             var gate=route.Target;
             bool fork=route.Choice,river=route.Upstream;
+            RequestRoll(a,tick);
+            int priorRolls=v.Rolls;
             route.Fly(dt,a.Turn,a.Pitch,a.Gas,a.Brake,a.Keys);
             var p=v.Position;
             Applied=route.Turn;Hit=0;
@@ -163,13 +211,26 @@ namespace Altitude
                         else if(n==5)Notice="进入冰川谷";
                         else if(fork)Notice=route.Outer?"进入高线    沿侧脊飞":"进入低线    贴河飞";
                         else if(route.Extended&&n==23)Notice="双谷汇流    继续爬升";
+                        // A completed roll must be followed by a distinct clean gate.
+                        // Repeating it between the same two gates earns just one link.
+                        if(linkReady&&core&&Abs(v.Bank)<.42f&&!v.Rolling){
+                            Linked++;
+                            proof.Event("roll-link",$"tick={tick+1} gate={n} linked={Linked}");
+                            if(n!=2&&Notice==null)Notice="横滚穿心    "+Linked+" 次";
+                        }
+                        linkReady=false;
                         Finished=route.Done;
                     }
                 }
                 if(!river&&p.z<gate.Centre.z-650)Failure="航向相反";
             }
+            if(Failure==null&&v.Rolls!=priorRolls){
+                Rolls++;
+                linkReady=!Finished;
+                proof.Event("roll-finish",$"tick={tick+1} side={rollSign} kt={Speed*1.94384f:F1} clearance={clearance:F2}");
+            }
             if(Failure!=null)proof.Event("air-fault",$"tick={tick+1} clearance={clearance:R} reason={Failure}");
-            proof.Flight(tick,3,p,v.Velocity,v.Bank*Rad2Deg,clearance,route.Next,flags);
+            proof.Flight(tick,3,p,v.Velocity,v.Bank*Rad2Deg+v.RollDegrees,clearance,route.Next,flags);
             if(Finished)proof.Event("min-clearance",minClear.ToString("F2"));
         }
         public override void Place(float dt,bool snap,float menu,float after,bool active)
@@ -179,13 +240,14 @@ namespace Altitude
             if(after>0)pos+=v.Velocity*(1-Exp(-after*.77f))*1.24f+Vector3.up*(1-Exp(-after*.7f))*25;
             var q=Quaternion.LookRotation(v.Velocity,Vector3.up);
             float bank=v.Bank*Rad2Deg;
-            actor.SetPositionAndRotation(pos,q*Quaternion.Euler(0,0,-bank));
+            actor.SetPositionAndRotation(pos,q*Quaternion.Euler(0,0,-bank-v.RollDegrees));
             if(active||after>0||menu>=0)rotor=Repeat(rotor+dt*(4300+v.Power*6870),360);
             prop.Set(rotor);
-            aileronL.Apply(route.Turn,dt,snap);aileronR.Apply(route.Turn,dt,snap);
+            float deflection=v.Rolling?Lerp(route.Turn,rollSign,Sin(PI*v.RollProgress)):route.Turn;
+            aileronL.Apply(deflection,dt,snap);aileronR.Apply(deflection,dt,snap);
             rudder.Apply(route.Turn,dt,snap);elevator.Apply(route.Pitch,dt,snap);
             float echo=(1-Ease(Abs(pos.z),4,44))*(1-Ease(pos.y,44,71));
-            float rpm=.78f+.38f*v.Power+.054f*echo;
+            float rpm=.78f+.38f*v.Power+.054f*echo+(v.Sport?.055f:0);
             motor.Level(active?.32f+.12f*echo:.036f,rpm,dt);
             air.Level(active?.14f+.095f*echo+Speed*.0015f:0,.69f+.006f*Speed,dt);
             falls.Level(active?.59f*Ease(pos.z,98,205)*(1-Ease(pos.z,409,579))*(1-Ease(Altitude,55,159)):0,.78f,dt);
@@ -195,9 +257,12 @@ namespace Altitude
             boost=Follow(boost,InverseLerp(38,69,Speed),dt,3.8f);
             float offset=menu<0?0:1;
             var back=Quaternion.Euler(-tilt*Rad2Deg,pan*Rad2Deg,0);
-            var eye=pos+back*new Vector3(-offset*(6.1f+.48f*Sin(menu*.47f)),3.19f+offset*.8f,-16.71f-.795f*boost);
-            var aim=pos+q*new Vector3(-offset*4.54f,2.04f-.021f*Abs(roll),8.66f);
-            SetCamera(Protect(eye,pos),aim,38.2f+boost*3.91f+offset*2.2f,-roll*.116f);
+            // Reframe once before the first knife edge and hold through both
+            // vertical passes. The horizon follows the turn, never the stunt.
+            float room=Ease(Min(v.RollProgress,1-v.RollProgress),0,.33f);
+            var eye=pos+back*new Vector3(-offset*(6.1f+.48f*Sin(menu*.47f)),3.19f+offset*.8f,-16.71f-.795f*boost-2.65f*room);
+            var aim=pos+q*new Vector3(-offset*4.54f,Lerp(2.04f-.021f*Abs(roll),-.91f,room),8.66f);
+            SetCamera(Protect(eye,pos),aim,38.2f+boost*3.91f+offset*2.2f+room*1.8f,-roll*.116f);
         }
     }
 }

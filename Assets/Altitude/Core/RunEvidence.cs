@@ -48,7 +48,7 @@ namespace Altitude
             recordSteps=Arg("-altRecord")=="1";
             if(recordSteps){
                 inputs=New("axes.csv");
-                inputs.WriteLine("run,tick,source,steer,throttle,brake,pitch,applied,s_m,offset_m,speed_mps,impact,digital,resets,clear,sport,frame,sector");
+                inputs.WriteLine("run,tick,source,steer,throttle,brake,pitch,applied,s_m,offset_m,speed_mps,impact,digital,resets,clear,sport,frame,sector,trick");
             }
             Event("build",Application.version+" / Unity "+Application.unityVersion+" / "+SystemInfo.operatingSystem+" / "+SystemInfo.graphicsDeviceName+" / "+SystemInfo.graphicsDeviceType+" / "+Quality+" / "+Screen.width+"x"+Screen.height+" / "+Screen.currentResolution+" / "+Screen.fullScreenMode);
         }
@@ -72,8 +72,8 @@ namespace Altitude
         {
             Replay?.Verify(tick,applied,distance,offset,speed,hit,resets,sector);
             if(!recordSteps)return;
-            inputs.WriteLine(string.Format(culture,"{0},{1},{2},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12},{13},{14},{15},{16},{17}",
-                Run,tick,source,axes.Turn,axes.Gas,axes.Brake,axes.Pitch,applied,distance,offset,speed,hit,axes.Keys?1:0,resets,axes.Clear?1:0,sport,Time.frameCount,sector));
+            inputs.WriteLine(string.Format(culture,"{0},{1},{2},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12},{13},{14},{15},{16},{17},{18}",
+                Run,tick,source,axes.Turn,axes.Gas,axes.Brake,axes.Pitch,applied,distance,offset,speed,hit,axes.Keys?1:0,resets,axes.Clear?1:0,sport,Time.frameCount,sector,axes.Trick?1:0));
         }
         public void Flight(int tick,int sport,Vector3 p,Vector3 v,float bank,float clearance,int next,int flags)
         {
@@ -99,6 +99,6 @@ namespace Altitude
     public struct Axes
     {
         public float Turn, Gas, Brake, Pitch;
-        public bool Keys,Clear;
+        public bool Keys,Clear,Trick;
     }
 }

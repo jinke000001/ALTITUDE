@@ -152,6 +152,27 @@ namespace Altitude
             new Vector4(3.290f, .786f, .345f, .111f),
             new Vector4(1.920f, .756f, .765f, .072f),
         };
+        // Lansun symmetric pairs in metres (span, height, chord, radius) from Models/Flagship/Falcon/src/lansun.py:
+        // main gear, horizontal tail/elevator, low main wing and upswept winglet.
+        static readonly Vector4[] SportSections={
+            new Vector4(1.079f,-1.069f, -.412f, .221f),
+            new Vector4(1.740f,  .392f,-4.230f, .025f),
+            new Vector4(1.642f,  .392f,-4.565f, .015f),
+            new Vector4(5.390f,  .471f, -.811f, .010f),
+            new Vector4(5.376f,  .047f, -.035f, .009f),
+            new Vector4(5.365f,  .039f, -.139f, .035f),
+            new Vector4(5.379f,  .043f, -.852f, .004f),
+            new Vector4(5.243f, -.054f, -.232f, .056f),
+            new Vector4(5.118f, -.072f, -.202f, .067f),
+            new Vector4(5.243f, -.074f,  .088f, .012f),
+            new Vector4(5.294f, -.066f, -.978f, .008f),
+            new Vector4(5.176f, -.104f,-1.061f, .009f),
+            new Vector4(4.260f, -.068f, -.096f, .085f),
+            new Vector4(4.260f, -.080f,  .319f, .022f),
+            new Vector4(3.210f, -.063f,  .019f, .101f),
+            new Vector4(2.646f, -.075f,  .539f, .029f),
+            new Vector4(1.850f, -.131f,  .091f, .116f),
+        };
         // A height field with no overhangs can still be used in route tests.
         public float Margin(HeightAt heightAt)=>Margin((x,z,_)=>heightAt(x,z));
         public float Margin(HeightBelow heightAt)
@@ -160,21 +181,53 @@ namespace Altitude
             var f=c.Velocity.normalized;
             var horizontal=new Vector3(Cos(c.Heading),0,-Sin(c.Heading));
             var vertical=Vector3.Cross(f,horizontal);
-            var right=horizontal*Cos(c.Bank)-vertical*Sin(c.Bank);
-            var up=vertical*Cos(c.Bank)+horizontal*Sin(c.Bank);
+            float bank=c.RollDegrees==0f?c.Bank:c.Bank+c.RollDegrees*Deg2Rad;
+            float cb=Cos(bank),sb=Sin(bank);
+            var right=horizontal*cb-vertical*sb;
+            var up=vertical*cb+horizontal*sb;
             float Limit(Vector3 p,float r)
             {
                 float terrain=p.y-heightAt(p.x,p.z,p.y+r)-r;
                 return Min(terrain,BridgeMargin(p,r));
             }
-            float h=Min(Limit(c.Position-up*1.11f,.34f),Limit(c.Position+up*.97f,.27f));
-            h=Min(h,Limit(c.Position+f*2.28f,.38f));
-            h=Min(h,Limit(c.Position-f*3.88f+up*1.08f,.44f));
-            foreach(var section in WingSections){
+            float h;
+            if(c.Sport){
+                // Centerline probes: nose gear, spinner, prop top/bottom, canopy, belly, fin top, rudder aft, tail cone.
+                h=Min(Limit(c.Position-up*1.119f+f*1.368f,.171f),Limit(c.Position+f*2.526f,.120f));
+                h=Min(h,Limit(c.Position+up*.759f-f*.092f,.300f));
+                h=Min(h,Limit(c.Position-up*.220f-f*.340f,.300f));
+                h=Min(h,Limit(c.Position+up*1.759f-f*4.321f,.032f));
+                h=Min(h,Limit(c.Position+up*1.709f-f*4.652f,.012f));
+                h=Min(h,Limit(c.Position+up*.190f-f*4.496f,.069f));
+            }else{
+                h=Min(Limit(c.Position-up*1.11f,.34f),Limit(c.Position+up*.97f,.27f));
+                h=Min(h,Limit(c.Position+f*2.28f,.38f));
+                h=Min(h,Limit(c.Position-f*3.88f+up*1.08f,.44f));
+            }
+            foreach(var section in c.Sport?SportSections:WingSections){
                 var chord=c.Position+up*section.y+f*section.z;
                 var span=right*section.x;
                 h=Min(h,Limit(chord+span,section.w));
                 h=Min(h,Limit(chord-span,section.w));
+            }
+            if(c.Sport){
+                // Sample the swept propeller disc in the unbanked plane.
+                const float radius=.967f,blade=.016f;
+                var hub=c.Position+f*2.249f;
+                float below=Limit(hub-vertical*radius,blade),above=Limit(hub+vertical*radius,blade);
+                float left=Limit(hub-horizontal*radius,blade),rightEdge=Limit(hub+horizontal*radius,blade);
+                h=Min(h,Min(Min(below,above),Min(left,rightEdge)));
+                // On a slope the closest blade can be between the four probes.
+                // Use their gradient only to aim one extra real surface query.
+                // An extrapolation across a ledge must never trigger a collision.
+                float dx=left-rightEdge,dy=below-above;
+                if(h>0 && Abs(dx)>.0001f && Abs(dy)>.0001f){
+                    float length=Sqrt(dx*dx+dy*dy);
+                    if((below+above+left+rightEdge)*.25f-length*.5f<h-.001f){
+                        var rim=hub+(horizontal*dx+vertical*dy)*(radius/length);
+                        h=Min(h,Limit(rim,blade));
+                    }
+                }
             }
             return h;
         }

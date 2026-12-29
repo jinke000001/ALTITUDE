@@ -22,10 +22,10 @@ namespace Altitude
             "看车尾下方的转向条，试试松手后能否回正。"
         };
         static readonly string[] Keys={
-            "W  加速      S  刹车      A D  转向",
+            "W  加速      S  刹车      A D  转向      入弯按住 Shift 约半秒拉手刹",
             "A D  换刃      W  收身      S  减速",
             "A D  转向      W  压车      S  刹车      ↑ ↓  调车头",
-            "← →  滚转      ↓  拉升      ↑  俯冲      W S  油门",
+            "← →  倾转      ↓  拉升      ↑  俯冲      W S  油门      方向 + Shift  横滚",
             "← →  转向      ↑ ↓  俯仰      空格  开伞      S  刹车",
             "← →  转向      ↑ ↓  俯仰",
             "W  加速      S  刹车      A D  转向"
@@ -34,7 +34,7 @@ namespace Altitude
             "横握转向      左手刹车      右手加速",
             "左右换刃      前倾压刃      右手收身      左手减速",
             "左右转向      右手压车      左手刹车      前后调车头",
-            "左右滚转      前后俯仰      右手加速",
+            "左右倾转      前后俯仰      右手加速",
             "左右转向      前后俯仰      右手开伞      左手刹车",
             "左右转向      前后俯仰",
             "横握转向      左手刹车      右手加速"
@@ -57,10 +57,15 @@ namespace Altitude
         bool NewRecord=>IsTimed&&(oldBest<=0||ScoreTicks<Ticks(oldBest));
         // Course and handling revisions use separate local bests. A chassis
         // experiment must never overwrite an older run or its pursuit splits.
-        int ScoreRules=>sport==Rally?7:sport==Bike&&Full?4:3;
-        string ScoreID=>$"best.{ScoreRules}.{sport}"+(Full?".long":"");
+        int ScoreRules=>sport==Rally?8:sport==Air||sport==Bike&&Full?4:3;
+        string ScoreID=>$"best.{ScoreRules}.{sport}"+(Full?".long":"")+(AlternateVehicle?"."+VehicleID:"");
         bool CanSave=>IsTimed&&!testProfile&&!log.Auto&&tape==null&&sport<PadLab;
-        string Hint=>!phoneActive?Keys[sport]:phone.Motion?Grip[sport]:Touch[sport];
+        string SkillTip=>sport switch {
+            Rally=>phone.Transport=="native"?"      双键同按约半秒拉手刹":"      按住手刹约半秒",
+            Air=>phone.Transport=="native"?"      双键同按 0.2 秒横滚":"      点按横滚",
+            _=>""
+        };
+        string Hint=>!phoneActive?Keys[sport]:(phone.Motion?Grip[sport]:Touch[sport])+SkillTip;
         bool NeedCenter=>phoneActive&&(!phone.Calibrated||phone.Lost||!phone.Connected);
         bool previewed;
         void LoadBest()
@@ -88,7 +93,7 @@ namespace Altitude
         }
         void LoadRoute(int id)
         {
-            if(studio!=null&&sport==id&&Full==loadedFull)return;
+            if(studio!=null&&sport==id&&Full==loadedFull&&AlternateVehicle==loadedVariant)return;
             if(id>=Ski&&id<=Wing)LoadSport(id);
             else if(id==CarLab)LoadRally(true);
             else if(id==PadLab){
@@ -159,6 +164,7 @@ namespace Altitude
                 else if(action=="prev")Select(-1);
                 else if(action=="mode")ToggleMode();
                 else if(action=="length")ToggleLength();
+                else if(action=="vehicle")ToggleVehicle();
                 else if(action=="ok")BeginSelected();
                 return;
             }
@@ -211,13 +217,15 @@ namespace Altitude
             switching=log.Command=="switch"||log.Command=="map";
             atlasOpen=log.Command=="map";
             menuDemo=log.Command=="ui"||switching;
-            playingForTime=log.Auto||testProfile||PlayerPrefs.GetInt("timing",1)!=0;
+            playingForTime=log.Auto ? RunEvidence.Arg("-altFree")!="1" : testProfile||PlayerPrefs.GetInt("timing",1)!=0;
             if(provingBuild||log.Command=="lab"||RunEvidence.Arg("-altCourse")=="lab"){
                 routeIndex=System.Array.IndexOf(Routes,CarLab);
                 LoadRally(true);Restart(log.Auto);
             }else if(!log.Auto||menuDemo){
                 routeIndex=Mathf.Max(0,System.Array.IndexOf(Routes,menuDemo||testProfile?Rally:PlayerPrefs.GetInt("sport",0)));
+                if(menuDemo&&RunEvidence.Arg("-altVehicle")=="falcon")routeIndex=System.Array.IndexOf(Routes,Air);
                 Select();
+                if(menuDemo)PreviewVehicleTrial();
             }else{
                 int id=log.Command switch {
                     "rally"=>Rally,"east"=>Rally,"ski"=>Ski,"north"=>Ski,"relay"=>Ski,"bike"=>Bike,"west"=>Bike,"plane"=>Air,"river"=>Air,"wing"=>Wing,"ridge"=>Wing,"plane-tour"=>Air,"bike-tour"=>Bike,
@@ -225,6 +233,7 @@ namespace Altitude
                 routeIndex=System.Array.IndexOf(Routes,id);
                 if(log.Command=="relay")switching=true;
                 LoadRoute(id);
+                PreviewVehicleTrial();
                 Restart();
             }
             lastUpdate=0;

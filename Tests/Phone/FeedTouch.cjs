@@ -35,14 +35,14 @@ async function gesture(line) {
  switch(op) {
   case 'tap':
    await page.evaluate(code=>{
-     const id=({2:'right',3:'go',5:'reset',8:'center'})[code];
+     const id=({2:'right',3:'go',5:'reset',8:'center',12:'vehicle'})[code];
      document.getElementById(id).click();
    },a);
    break;
   case 'pedal':{
-   const id=a==='1'?2:3;
+   const id=a==='1'?2:a==='2'?3:4;
    if(b==='1') {
-    points.set(id,await point(a==='1'?'gas':'brake',id));
+    points.set(id,await point(a==='1'?'gas':a==='2'?'brake':'trick',id));
     await touch('touchStart');
    } else if(points.has(id)) {
     if(points.size===1)await cancel();

@@ -29,6 +29,16 @@ def trace(*rows):
 
 
 class Metrics(unittest.TestCase):
+    def test_vehicle_intent(self):
+        for sport in (0, 3):
+            for flags in (1, 3):
+                valid=row(1, 16, screen=0, sport=sport, flags=flags, motion=0, x=0, action=12)
+                analyze(trace(valid))
+                for invalid in (dict(sport=4),dict(flags=5),dict(screen=2),dict(motion=1),dict(raw=0),
+                                dict(sample_us=0),dict(x=.2),dict(brake=1),dict(action=13)):
+                    with self.assertRaises(TraceError):
+                        analyze(trace({**valid, **invalid}))
+
     def test_rank(self):
         self.assertEqual(quantiles(range(100, 0, -1)), dict(n=100, p50=50, p95=95, p99=99, max=100))
         self.assertIsNone(quantiles([]))

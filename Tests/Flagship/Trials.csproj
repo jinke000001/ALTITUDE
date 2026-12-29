@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../.work/Flagship</RestoreSources>
+    <UnityVersion Condition="'$(UnityVersion)' == ''">6000.7.1f1</UnityVersion>
+    <Game>../../Assets/Altitude</Game>
+    <Chassis Condition="'$(Chassis)' == ''">$(Game)/Driving</Chassis>
+    <AirTrackFile Condition="'$(AirTrackFile)' == ''">$(Game)/Motion/AirTrack.cs</AirTrackFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>/Applications/Unity/Hub/Editor/$(UnityVersion)/Unity.app/Contents/Resources/Scripting/Managed/UnityEngine/UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+    <Compile Include="$(Game)/Motion/ValleyFlight.cs;$(AirTrackFile);$(Game)/Motion/AirPilot.cs" />
+    <Compile Include="$(Chassis)/RallyCar.cs;$(Chassis)/DriftRun.cs;$(Game)/Core/EchoRoute.cs;$(Game)/Driving/EchoPilot.cs" />
+  </ItemGroup>
+</Project>

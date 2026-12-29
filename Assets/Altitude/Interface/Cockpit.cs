@@ -76,6 +76,7 @@ namespace Altitude
                 ridge.FlareHint=!phoneActive?"按 S 拉平":phone.Motion?"左手轻刹拉平":"右内减速拉平";
             }
             if(course is AeroSport air)FlyHud(air);
+            SkillHud();
             if(IsTimed){
                 Block(38,32,5,31,Flame);Text(Clock(Score),56,19,255,60,34,Color.white,TextAnchor.MiddleLeft,true,true);
                 PaceLine();

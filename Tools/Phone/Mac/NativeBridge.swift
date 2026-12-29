@@ -103,7 +103,8 @@ public func az_poll(_ out: UnsafeMutablePointer<Float>?) -> Int32 {
         out[4] = sample.isFinite ? Float((now - sample) * 1000) : -1
         out[5] = Float(gate.rttMs)
         out[6] = Float(host.secondsLeft)
-        return Int32(host.flags | (gate.dual && !gate.motion ? 128 : 0))
+        // Preserve the seven-float polling buffer used by existing builds.
+        return Int32(host.flags | (gate.dual && !gate.motion ? 128 : 0) | (axes.trick ? 256 : 0))
     }
 }
 
@@ -154,6 +155,8 @@ private final class TraceBuffer {
         values[i+15] = Double(s.code)
         values[i+16] = Double(s.screen.rawValue)
         values[i+17] = Double(s.sport)
+        // The legacy trace stores connection state only. Gameplay captures
+        // the action separately in axes.csv after applying the input guards.
         values[i+18] = Double(s.flags)
         values[i+19] = s.frame.sensitivity
     }

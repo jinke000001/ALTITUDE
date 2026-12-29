@@ -5,6 +5,7 @@ namespace Altitude
     {
         void FlyHud(AeroSport air)
         {
+            bool linking=air is Scout {LinkReady:true};
             void Cue(Vector3 point,bool alternate)
             {
                 var view=chase.WorldToScreenPoint(point);
@@ -18,7 +19,7 @@ namespace Altitude
                 string arrow=x<83?"←":x>sw-83?"→":y<66?"↑":"↓";
                 x=Mathf.Clamp(x,83,sw-83);y=Mathf.Clamp(y,66,sh-66);
                 float alpha=Mathf.SmoothStep(0,.95f,Mathf.InverseLerp(21,83,view.z));
-                var tone=Fade(alternate?Ice:Paper,alpha);
+                var tone=Fade(alternate?Ice:linking?Bright:Paper,alpha);
                 if(side){
                     if(!alternate)Text(arrow,x-32,y-31,64,62,38,tone,TextAnchor.MiddleCenter,false,true);
                     return;
@@ -26,16 +27,19 @@ namespace Altitude
                 float world=sh*.5f/(view.z*Mathf.Tan(.5f*chase.fieldOfView*Mathf.Deg2Rad));
                 float w=Mathf.Clamp(air.Width*world,21,sw*.31f);
                 float h=Mathf.Clamp(air.HalfHeight*world,17,sh*.29f);
+                float line=linking?3.5f:2.1f;
+                float haloWidth=linking?6.5f:4f;
+                var border=Fade(Ink,(linking?.93f:.73f)*alpha);
                 for(int i=-1;i<=1;i+=2){
                     float edge=x+w*i;
-                    float lip=Mathf.Clamp(w*.14f,6,18);
-                    float height=Mathf.Min(h*.23f,24);
+                    float lip=linking?Mathf.Clamp(w*.2f,9,28):Mathf.Clamp(w*.14f,6,18);
+                    float height=linking?Mathf.Min(h*.32f,32):Mathf.Min(h*.23f,24);
                     for(int j=-1;j<=1;j+=2){
                         float dy=y+j*h;
-                        Stroke(edge+1,dy+1,-i*lip,0,4,Fade(Ink,.73f*alpha));
-                        Stroke(edge+1,dy+1,0,-j*height,4,Fade(Ink,.73f*alpha));
-                        Stroke(edge,dy,-i*lip,0,2.1f,tone);
-                        Stroke(edge,dy,0,-j*height,2.1f,tone);
+                        Stroke(edge+1,dy+1,-i*lip,0,haloWidth,border);
+                        Stroke(edge+1,dy+1,0,-j*height,haloWidth,border);
+                        Stroke(edge,dy,-i*lip,0,line,tone);
+                        Stroke(edge,dy,0,-j*height,line,tone);
                     }
                 }
                 if(!alternate&&view.z>113){
@@ -50,7 +54,10 @@ namespace Altitude
             if(alt!=Vector3.zero&&Mathf.Abs(alt.y-chase.transform.position.y)<Mathf.Abs(goal.y-chase.transform.position.y)){
                 var q=goal;goal=alt;alt=q;
             }
-            if(IsTimed&&air is Scout plane){
+            // Free flight stays clear until the player starts a roll-to-gate link.
+            // LinkReady ends on the first crossed gate, including a missed centre.
+            bool guide=IsTimed||linking;
+            if(guide&&air is Scout plane){
                 var point=plane.Lead(goal!=air.Beacon);
                 if(point!=Vector3.zero){
                     var near=chase.WorldToViewportPoint(point);
@@ -68,8 +75,8 @@ namespace Altitude
                     }
                 }
             }
-            if(IsTimed||sport==Wing)Cue(goal,false);
-            if(alt!=Vector3.zero&&(IsTimed||air is RidgeWingsuit))Cue(alt,true);
+            if(guide||sport==Wing)Cue(goal,false);
+            if(alt!=Vector3.zero&&(guide||air is RidgeWingsuit))Cue(alt,true);
             if((IsTimed||sport==Wing)&&air.Status is string mode)Text(mode,55,58,289,36,19,Paper,TextAnchor.MiddleLeft,false,true);
             if((diagnostics||air.Altitude<20||sport==Wing)&&(sport!=Wing||elapsed>.85f)){
                 Text("高度   "+Mathf.RoundToInt(air.Altitude)+" m",sw-341,sh-120,278,42,22,air.Altitude<15?Warm:Paper,TextAnchor.MiddleRight,false,true);

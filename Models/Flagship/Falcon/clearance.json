@@ -1,0 +1,170 @@
+{
+  "file": "Lansun.fbx",
+  "sha256": "736f473019b437eb0ead0b865c7de5a1e9c8cf31fcdbf3c32edd1e444133384b",
+  "method": "Blender BVHTree surface overlap on triangulated FBX, sampled degrees about local pivots. Discrete samples, no continuous or aerodynamic simulation.",
+  "fixed_vs_moving": {
+    "Propeller": {
+      "0": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "20": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "45": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "60": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "80": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "100": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "120": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      }
+    },
+    "AileronL": {
+      "-18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "-9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "0": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      }
+    },
+    "AileronR": {
+      "-18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "-9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "0": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      }
+    },
+    "Elevator": {
+      "-18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "-9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "0": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      }
+    },
+    "Rudder": {
+      "-18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "-9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "0": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "9": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      },
+      "18": {
+        "intersecting_triangle_pairs": 0,
+        "material_pairs": {}
+      }
+    }
+  },
+  "moving_vs_moving": {
+    "Propeller / AileronL": {
+      "samples": 35,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "Propeller / AileronR": {
+      "samples": 35,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "Propeller / Elevator": {
+      "samples": 35,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "Propeller / Rudder": {
+      "samples": 35,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "AileronL / AileronR": {
+      "samples": 25,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "AileronL / Elevator": {
+      "samples": 25,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "AileronL / Rudder": {
+      "samples": 25,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "AileronR / Elevator": {
+      "samples": 25,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "AileronR / Rudder": {
+      "samples": 25,
+      "max_intersecting_triangle_pairs": 0
+    },
+    "Elevator / Rudder": {
+      "samples": 25,
+      "max_intersecting_triangle_pairs": 0
+    }
+  },
+  "fixed_pose_tests": 27,
+  "moving_pair_tests": 290,
+  "passed": true
+}

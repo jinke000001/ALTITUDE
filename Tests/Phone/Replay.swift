@@ -63,7 +63,8 @@ import Foundation
         _=g.heartbeat(at)
         let key=column(13)+2*column(14)
         let sense=Int((values[19]*100).rounded())
-        let line="p|\(g.serial)|\(column(3))|\(column(4))|\(values[8])|\(values[9])|\(values[10])|\(key)|\(expectedEvent)|\(sense)"
+        let kind=expectedEvent==12 ? "v\(sport)" : "p"
+        let line="\(kind)|\(g.serial)|\(column(3))|\(column(4))|\(values[8])|\(values[9])|\(values[10])|\(key)|\(expectedEvent)|\(sense)"
         guard let f=PadFrame(line) else {require(false,"invalid sample");return}
         require(g.accept(f,now:at),"frame rejected")
         actualEvent=g.take(at)

@@ -33,16 +33,32 @@ module.exports=async function five({page,cdp,point,touch,tap,snap,next,last,dela
    await delay(95);
    expect(await page.locator('#go').isDisabled(),'start locked before center, sport '+s);
    expect(await page.locator('#aux').isVisible() === (s<5),'show mode for timed events only, sport '+s);
+   const fleet=s===0||s===3;
+   assert.equal(await page.locator('#vehicle').isVisible(),fleet,'vehicle only in rally and plane menus');
+   if(process.env.FULL_ROUTES==='1'){
+    assert.equal(await page.locator('#distance').isVisible(),s<5,'route controls still visible on supported sports');
+    if(s<5)await tap('distance',11);
+   }
+   if(fleet){
+    assert.match(await page.locator('#vehicle').innerText(),s===0?/换车/:/换机/);
+    await tap('vehicle',12);
+   }
    for(const size of sizes){
     await resize(...size);
     await geometry(s,'menu',...size);
     if(s===0 && size[0]===568)await snap('narrow-menu');
+    if(fleet&&size[0]===874)await snap('menu-'+s);
    }
    await tap('center',8);
    await waitFor(()=>last()[0]===3,'center');
+   if(fleet){
+    await tap('vehicle',12);
+    assert.equal(last()[0],3,'menu vehicle change keeps calibration');
+   }
    await tap('go',3);
    next(s===5?2:1,s);
    await page.locator('#play').waitFor({state:'visible'});
+   assert.equal(await page.locator('#vehicle').isVisible(),false,'vehicle hidden during play');
    const labelsNow=await page.evaluate(()=>['brake','gas'].map(id=>document.getElementById(id).innerText.trim()).join('/'));
    expect(labelsNow===labels[s],'sport '+s+' '+labelsNow+' expected '+labels[s]);
    expect(await page.locator('#reset').isVisible()===(s!==5),'reset availability during play '+s);
@@ -81,9 +97,27 @@ module.exports=async function five({page,cdp,point,touch,tap,snap,next,last,dela
     await waitFor(()=>last()[3]<-60&&last()[4]<-60&&last()[5]===0&&last()[6]===1,'opposite + brake + drag gas out');
     await touch('touchCancel');
     await waitFor(()=>last().slice(3,7).every(x=>x===0),'cancel releases all');
+    const special=s===0||s===3;
+    assert.equal(await page.locator('#trick').isVisible(),special,'special pedal only on rally and plane');
+    if(special){
+     const key=await point('trick',4);
+     assert.equal((await page.locator('#trick').innerText()).trim(),s===0?'手刹':'横滚');
+     await touch('touchStart',p,gas,key);
+     await touch('touchMove',plus,gas,key);
+     await waitFor(()=>last()[3]>60&&last()[5]===1&&last()[6]===0&&last()[8]===1,'steering, throttle and special pedal');
+     if(w===874||w===568)await snap((s===0?'handbrake-':'roll-')+w);
+     await touch('touchMove',plus,gas,{...key,x:w/2});
+     await waitFor(()=>last()[3]>60&&last()[5]===1&&last()[8]===0,'drag special pedal out independently');
+     await touch('touchCancel');
+     await touch('touchStart',brake,key);
+     await waitFor(()=>last()[6]===1&&last()[8]===1,'brake and special pedal');
+     await touch('touchCancel');
+     await waitFor(()=>last().slice(3,7).every(x=>x===0)&&last()[8]===0,'cancel releases special pedal');
+    }
    }
    await tap('pause',4);next(3,s);
    await page.locator('#sheet').waitFor({state:'visible'});
+   assert.equal(await page.locator('#vehicle').isVisible(),false,'vehicle hidden while paused');
    await tap('right',7);next(0,s);
    await waitFor(()=>last()[1]===0,'home');
    console.log('SIM sport',s,labelsNow, '·',sizes.length,'viewport sizes. Signs, both pedals, cancellation and return to menu passed.');

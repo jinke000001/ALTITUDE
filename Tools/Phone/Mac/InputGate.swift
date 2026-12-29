@@ -9,6 +9,7 @@ enum PlayScreen: Int {
         case .none, .calibrate, .suspend: return true
         case .prev, .mode: return self == .menu
         case .length: return self == .menu && (0...4).contains(sport)
+        case .vehicle: return self == .menu && (sport == 0 || sport == 3)
         case .next: return self == .menu || (self == .result && sport == 1)
         case .ok: return self == .menu || self == .pause || self == .lost || self == .result
         case .pause: return live
@@ -20,7 +21,7 @@ enum PlayScreen: Int {
 }
 
 enum PadAction: Int {
-    case none, prev, next, ok, pause, reset, retry, menu, calibrate, mode, suspend, length
+    case none, prev, next, ok, pause, reset, retry, menu, calibrate, mode, suspend, length, vehicle
     var needsCenter: Bool {
         switch self {
         case .ok, .retry, .reset: return true
@@ -36,17 +37,31 @@ struct PadFrame {
     let x, y, z: Double
     let keys: Int
     let action: PadAction
+    let vehicleSport: Int?
     let sensitivity: Double
 
     init?(_ text: String) {
         let f = text.split(separator: "|", omittingEmptySubsequences: false)
-        guard f.count == 10, f[0] == "p", let tick = Int(f[1]), tick > 0,
+        // Keep the legacy packet strict. Only the bundled touch page can
+        // submit the expanded mask, and only while that pedal is held.
+        guard f.count == 10, let tick = Int(f[1]), tick > 0,
               let seq = Int(f[2]), seq > 0, let stamp = Int(f[3]), stamp >= 0,
               let x = Double(f[4]), let y = Double(f[5]), let z = Double(f[6]),
               abs(x) <= 1.01, abs(y) <= 1.01, abs(z) <= 1.01,
-              let keys = Int(f[7]), (0...3).contains(keys),
+              let keys = Int(f[7]),
               let raw = Int(f[8]), let action = PadAction(rawValue: raw),
               let sense = Int(f[9]), (60...140).contains(sense) else { return nil }
+        if action == .vehicle {
+            // Explicit menu intent, scoped to the sport shown on the phone.
+            // Plain p/p2 frames still reject action 12.
+            guard f[0] == "v0" || f[0] == "v3",
+                  stamp > 0, keys == 0, x == 0, y == 0, z == 0 else { return nil }
+            vehicleSport = f[0] == "v0" ? 0 : 3
+        } else {
+            guard (f[0] == "p" && (0...3).contains(keys)) ||
+                  (f[0] == "p2" && (4...7).contains(keys)) else { return nil }
+            vehicleSport = nil
+        }
         self.tick = tick
         self.seq = seq
         self.stampMicros = stamp
@@ -68,7 +83,8 @@ struct Axes {
     var pitch = 0.0
     var throttle = 0.0
     var brake = 0.0
-    var neutral: Bool { steer == 0 && pitch == 0 && throttle == 0 && brake == 0 }
+    var trick = false
+    var neutral: Bool { steer == 0 && pitch == 0 && throttle == 0 && brake == 0 && !trick }
 }
 
 /// Use Core Motion's fused gravity, not integrated angular speed or magnetic heading.
@@ -254,7 +270,7 @@ final class InputGate {
         while !actions.isEmpty {
             let (action, at) = actions.removeFirst()
             if time - at < maxActionAge {
-                if action == .length {
+                if action == .length || action == .vehicle {
                     // After a delayed poll insist on a new heartbeat and at
                     // least one 60 Hz frame before accepting a menu edge.
                     // Apply this barrier only to menu actions. The attached
@@ -275,6 +291,10 @@ final class InputGate {
         guard f.tick >= floorTick, f.tick <= serial, serial - f.tick < ticks.count,
               f.seq > lastSeq, f.stampMicros >= lastStamp,
               (0..<maxEcho).contains(now - ticks[f.tick % ticks.count]) else { return true }
+        let trick = (f.keys & 4) != 0
+        if trick && (native || screen != .play || (sport != 0 && sport != 3)) { return false }
+        if let selected = f.vehicleSport,
+           native || screen != .menu || selected != sport || !online || lost { return true }
         if f.action == .suspend { detach(); return true }
         if !motion && f.z != 0 { return false }
         if f.tick > echoTick {
@@ -298,9 +318,11 @@ final class InputGate {
         if released { waitingRelease = false; if problem == 1 { problem = 0 } }
         if f.action != .none && screen.allows(f.action, sport: sport) &&
             f.tick >= menuTick && now >= nextActionTime && actions.count < 6 {
-            // A queued route change must reach the game before another menu
-            // command (especially center) can discard it or re-arm play.
-            if let (first, at) = actions.first, first == .length, now - at < maxActionAge {
+            // Do not coalesce a vehicle choice and another queued menu command.
+            // A vehicle change preserves the current center and route.
+            if f.action == .vehicle && (!raw || !actions.isEmpty) { return true }
+            if let (first, at) = actions.first,
+               first == .length || first == .vehicle, now - at < maxActionAge {
                 return true
             }
             if f.action == .length {
@@ -346,6 +368,7 @@ final class InputGate {
         }
         axes.throttle = screen.live && (f.keys & 1) != 0 ? 1 : 0
         axes.brake = screen.live && (f.keys & 2) != 0 ? 1 : 0
+        axes.trick = trick
         return true
     }
 }

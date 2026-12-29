@@ -49,6 +49,7 @@ namespace Altitude
                 header=header?.TrimStart('\ufeff');
                 if(header==null||!header.StartsWith("run,tick,source,steer,throttle,brake,pitch,applied,s_m,offset_m,speed_mps,impact",StringComparison.Ordinal))
                     throw new InvalidDataException("Not an input trace");
+                int trick=Array.IndexOf(header.Split(','),"trick");
                 string line;
                 while((line=input.ReadLine())!=null){
                     if(!line.StartsWith(prefix,StringComparison.Ordinal))continue;
@@ -69,6 +70,11 @@ namespace Altitude
                     }else if(sport!=0&&sport!=6)throw new InvalidDataException("Missing sport");
                     var a=new Axes{Turn=Get(3),Gas=Get(4),Brake=Get(5),Pitch=Get(6),
                         Keys=row.Length>=13?row[12]=="1":row[2]=="keys"||run.Command=="lab"&&row[2]=="pilot"};
+                    if(trick>=0){
+                        if(trick>=row.Length||(row[trick]!="1"&&row[trick]!="0"))
+                            throw new InvalidDataException("Invalid trick input at "+n);
+                        a.Trick=row[trick]=="1";
+                    }
                     var e=new Entry{axes=a,applied=Get(7),metres=Get(8),offset=Get(9),speed=Get(10),hit=Get(11)};
                     if(row.Length>=14)e.resets=int.Parse(row[13],CultureInfo.InvariantCulture);
                     if(row.Length>=15){a.Clear=row[14]=="1";e.axes=a;}

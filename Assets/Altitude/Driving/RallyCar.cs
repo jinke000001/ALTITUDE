@@ -14,9 +14,10 @@ namespace Altitude
         const double GuardSkin = .012; // Local arc approximation across the car and the next tick.
         static readonly double BodyRadius = Sqrt(BodyHalfLength*BodyHalfLength + BodyHalfWidth*BodyHalfWidth);
         static readonly double[] GearTop = { 0, 12.8, 20.8, 28.5, 35.8, 43.0, 52.5 };
+        static readonly double[] CoupeGearTop = { 0, 14.2, 23.0, 31.2, 39.2, 46.8, 56.0 };
         double s, x, heading, u, v, yaw, roll, pitch, rollRate, pitchRate;
         double heave, heaveRate, rpm, shiftCut, backfire, backfireHold, prevGas;
-        double key, lastLong, hitCooldown, scrub;
+        double key, lastLong, hitCooldown, scrub, hb, hbBrake;
         int lastSide, gear = 1;
         readonly float[] wheelLift = new float[4];
 
@@ -42,6 +43,8 @@ namespace Altitude
         public float WheelOffset(int index) => index >= 0 && index < 4 ? wheelLift[index] : 0;
         public float Bank { get; set; }
         public bool Progressive { get; set; } = true;
+        public bool Handbrake { get; set; }
+        public bool Coupe { get; set; }
 
         public void Reset(float s = 0)
         {
@@ -56,8 +59,13 @@ namespace Altitude
             ClearInput();
         }
 
-        // Pause and input source switches must also clear the key ramp.
-        public void ClearInput() { key = AppliedSteer = WheelAngle = VisualWheelAngle = 0; }
+        // Pause and input source switches must also clear the key ramp and handbrake state.
+        public void ClearInput()
+        {
+            key = AppliedSteer = WheelAngle = VisualWheelAngle = 0;
+            Handbrake = false;
+            hb = hbBrake = 0;
+        }
 
         public void Step(float dt, float steer, float throttle, float brake, bool digital,
                          float curvature, float grade, float halfWidth)
@@ -81,6 +89,11 @@ namespace Altitude
                       double k, double grade, double width)
         {
             double curSlip = Atan2(v, Max(5, u));
+            if (Handbrake || hb > 0 || hbBrake > 0)
+            {
+                hb = Handbrake ? Min(1, hb + dt / .085) : Max(0, hb - dt / .36);
+                hbBrake = Handbrake ? Min(1, hbBrake + dt / .06) : Max(0, hbBrake - dt / .08);
+            }
             if (digital)
             {
                 double pace = Unit((u - 12)/8);
@@ -112,30 +125,57 @@ namespace Altitude
             double hill = -G * grade * slopeCos, camber = G * Sin(Bank) * slopeCos;
             double gravityU = hill * cos + camber * sin, gravityV = camber * cos - hill * sin;
 
-            // Forza-inspired AWD rally balance: responsive weight transfer gives sharp turn-in bite
-            // on lift-off or trail-braking; rally EBD prevents unintended rear brake-lock spin while
-            // rear-biased AWD torque opens a lush, controllable 14-22 deg power-on drift sweet spot.
-            double front = FrontLoad - .205 * Signed(lastLong / load);
-            double capF = front * load * 1.15, capR = (1-front) * load * 1.07;
+            // Forza-inspired AWD rally balance (ZY4) vs low-CG lightweight RWD touge coupe (Lanji R2).
+            bool r2 = Coupe;
+            double fArm = r2 ? 1.24 : FrontArm, rArm = r2 ? 1.33 : RearArm;
+            double front = (r2 ? rArm / Base : FrontLoad) - (r2 ? .155 : .205) * Signed(lastLong / load);
+            double capF = front * load * (r2 ? 1.17 : 1.15), capR = (1-front) * load * (r2 ? 1.16 : 1.07);
             double refSpeed = Max(5, u);
-            double af = delta - Atan2(v + yaw * FrontArm, refSpeed);
-            double ar = -Atan2(v - yaw * RearArm, refSpeed);
+            double slipNow = Atan2(v, refSpeed);
+            double absSlip = Abs(slipNow);
+            double hbSmooth = hb > 0 ? hb * hb * (3 - 2 * hb) : 0;
+            double hbSpeed = hb > 0 ? Unit((u - 4.5) / 5.5) : 0;
+            double hbSlide = hbSmooth * hbSpeed;
+            double af = delta - Atan2(v + yaw * fArm, refSpeed);
+            double ar = -Atan2(v - yaw * rArm, refSpeed);
             double throttlePush = gas * (1-brake);
             double driftEngage = Unit((Abs(steer) - .46) / .44);
-            double fy = Tire(af, 16.6), ry = Tire(ar, 15.8 - 3.8 * throttlePush * driftEngage);
-            double drive = throttlePush * Min(7.15, 136 / Max(1, u));
-            double stop = brake * 10.35;
-            double bias = Max(.660, Min(.815, front + 0.048));
+            double rearStiff = (r2 ? 17.6 : 15.8) - (r2 ? 2.2 : 3.8) * throttlePush * driftEngage;
+            if (hbSlide > 0) rearStiff -= 4.2 * hbSlide;
+            double fy = Tire(af, r2 ? 18.4 : 16.6), ry = Tire(ar, rearStiff);
+            double drive = throttlePush * (r2 ? Min(6.65, 139 / Max(1, u)) * (1 - .14 * shiftCut) : Min(7.15, 136 / Max(1, u)));
+            double stop = brake * (r2 ? 10.65 : 10.35);
+            double bias = Max(r2 ? .615 : .660, Min(r2 ? .775 : .815, front + 0.048));
             double xf = .38 * drive - bias * stop, xr = .62 * drive - (1-bias) * stop;
+            if (r2)
+            {
+                // Pure RWD: 100% drive and lift-off engine braking act through the rear axle.
+                double engBrake = 1.15 * (1-gas)*(1-brake) * Unit(u/4);
+                xf = -bias * stop;
+                xr = drive * (1 - hbBrake) - (1-bias) * stop - engBrake * (1 - hbBrake) - 7.4 * hbBrake;
+            }
+            else if (hbBrake > 0)
+            {
+                // Hydraulic handbrake disconnects rear drive, locks rear axle, and limits low-speed donuts.
+                double lowDrag = 1 - .65 * hbBrake * Unit((9 - u) / 5);
+                xf = .38 * drive * (1 - .35 * hbBrake) * lowDrag - bias * stop;
+                xr = .62 * drive * (1 - hbBrake) - (1-bias) * stop - 7.4 * hbBrake;
+            }
             xf = Signed(xf/capF) * capF * (1 - .20*fy*fy);
             // Keep EBD reserve under braking (max 70% of unloaded rear grip) so braking into gentle
             // bends stays poised; under deep-steer throttle allow lively rear slip for power slides.
             double rearLongCap = brake > .1 ? .70 : .94;
+            if (hbBrake > 0) rearLongCap += (.94 - rearLongCap) * hbBrake;
             xr = Signed(xr/(capR * rearLongCap)) * (capR * rearLongCap) * (1 - .34*ry*ry);
             double yf = fy * Sqrt(Max(0, capF*capF-xf*xf));
-            double yr = ry * Sqrt(Max(0, capR*capR-xr*xr)) * (1 - .14 * throttlePush * driftEngage * Unit((u - 9)/10));
+            double yr = ry * Sqrt(Max(0, capR*capR-xr*xr)) * (1 - (r2 ? .08 : .14) * throttlePush * driftEngage * Unit((u - 9)/10));
+            if (hbSlide > 0)
+            {
+                double gripFade = 1 - .55 * Unit((absSlip - .36) / .22);
+                yr *= 1 - .46 * hbSlide * gripFade;
+            }
             double fLong = xf*Cos(delta)-yf*Sin(delta), fRight = xf*Sin(delta)+yf*Cos(delta);
-            double resistance = .19 + .00158*u*u + .91 * (1-gas)*(1-brake) * Unit(u/4);
+            double resistance = r2 ? .17 + .00138*u*u : .19 + .00158*u*u + .91 * (1-gas)*(1-brake) * Unit(u/4);
             double rolling = Unit((6-u)/3);
             resistance += 17 * scrub * Unit(u/15);
             scrub = Max(0, scrub - dt/1.56);
@@ -144,22 +184,42 @@ namespace Altitude
 
             // Expressive Forza drift window (14-22 deg on bold steer) + crisp planted grip on gentle bends
             // + smooth progressive anti-spin catch (>18 deg) so drifts feel thrilling without spinouts.
-            double slipNow = Atan2(v, refSpeed);
-            double absSlip = Abs(slipNow);
-            double yawAcc = (FrontArm*fRight - RearArm*yr)/YawInertiaPerMass - .34*yaw - .72*yaw*Unit(u/22);
+            double yawAcc = (fArm*fRight - rArm*yr)/(r2 ? 1.24 : YawInertiaPerMass) - .34*yaw - .72*yaw*Unit(u/22);
             double gripRate = 14.5 / refSpeed;
             double surplus = yaw - Signed(yaw/gripRate)*gripRate;
-            double excessSlip = Max(0, absSlip - .31);
+            double excessSlip = Max(0, absSlip - (r2 ? .25 : .31));
             double catchTorque = (24.0 * excessSlip + 44.0 * excessSlip * excessSlip) * Sign(slipNow);
             // Power-on AWD drift torque only kicks in when pushing into a bold turn (|steer| > 0.46).
-            double powerKick = 1.75 * throttlePush * Sign(delta) * driftEngage * Unit((u-9)/10) * (1 - Unit((absSlip-.27)/.12));
+            double powerKick = r2
+                ? 1.10 * throttlePush * Sign(delta) * Unit((Abs(steer) - .28) / .42) * Unit((u-9)/10) * (1 - Unit((absSlip-.21)/.10))
+                : 1.75 * throttlePush * Sign(delta) * driftEngage * Unit((u-9)/10) * (1 - Unit((absSlip-.27)/.12));
             // Intentional trail-brake entry rotation when turning hard into a bend.
             double trailKick = .95 * brake * Sign(delta) * driftEngage * Unit((u-10)/12) * (1 - Unit((absSlip-.22)/.12));
-            double slipRest = 4.6 - 2.3 * driftEngage;
+            double slipRest = r2 ? 5.4 - 2.2 * driftEngage : 4.6 - 2.3 * driftEngage;
             yawAcc += slipRest * slipNow + catchTorque + powerKick + trailKick - 5.4 * surplus + 3.4 * brake * Max(0, absSlip - .18) * Sign(slipNow);
+            if (r2)
+                yawAcc += .65 * (1-gas)*(1-brake) * Sign(delta) * Unit((Abs(steer) - .22) / .40) * Unit((u-10)/10) * (1 - Unit((absSlip-.14)/.08));
+            if (hb > 0)
+            {
+                // Crisp turn-in rotation on a short pull (zero when straight or counter-steering),
+                // plus progressive anti-over-rotation assist, speed-bounded yaw cap, and release damping.
+                if (hbBrake > 0 && hbSpeed > 0 && steer * slipNow <= 0)
+                {
+                    double highFade = 1 - .45 * Unit((u - 22) / 18);
+                    yawAcc += 2.1 * hbBrake * hbSpeed * highFade * Signed(steer / .35) * (1 - Unit((absSlip - .22) / .14));
+                }
+                double hbExcess = Max(0, absSlip - .32);
+                yawAcc += hbSmooth * (18.0 * hbExcess + 55.0 * hbExcess * hbExcess) * Sign(slipNow);
+                if (yaw * slipNow < 0)
+                    yawAcc += hbSmooth * (2.6 + 9.5 * Unit((absSlip - .24) / .20)) * Abs(yaw) * Sign(slipNow);
+                double hbMaxYaw = Min(1.45, Min(.18 + .135 * u, 21.0 / refSpeed));
+                double hbYawSurplus = yaw - Signed(yaw / hbMaxYaw) * hbMaxYaw;
+                yawAcc -= 10.5 * hbSmooth * hbYawSurplus;
+                if (!Handbrake) yawAcc -= 2.4 * hbSmooth * yaw;
+            }
             double requested = u * Tan(delta) / Base;
             double trailing = Max(0, Abs(yaw) - Max(0, Sign(yaw)*requested));
-            yawAcc -= 1.05 * Unit(u/22) * Sign(yaw) * trailing;
+            yawAcc -= (r2 ? 1.45 : 1.05) * Unit(u/22) * Sign(yaw) * trailing;
             lastLong += (ax - lastLong) * Min(1, dt * 11);
 
             // Update velocity in body axes using the finite change of yaw. Near walking pace
@@ -173,7 +233,7 @@ namespace Altitude
             double d = yaw * dt;
             u = Max(0, nextU*Cos(d) + nextV*Sin(d));
             v = nextV*Cos(d) - nextU*Sin(d);
-            v += (rollingYaw * RearArm - v) * slow;
+            v += (rollingYaw * rArm - v) * slow;
 
             // Lively rally suspension dynamics: roll, pitch, chassis heave & deterministic road bump.
             ay += (u * rollingYaw - ay)*rolling;
@@ -182,11 +242,11 @@ namespace Altitude
             double roadWave = (Sin(s * 1.47) * .55 + Sin(s * 3.83 + x * .7) * .30 + Sin(s * 8.4 + x * 1.3) * .15) * paceBump;
             double kerbWave = Sin(s * 11.2) * verge * paceBump;
             RoadRumble = (float)Min(1, paceBump * (.22 + .52 * verge + .36 * Min(1, absSlip * 3.2)));
-            double targetHeave = .0085 * roadWave + .014 * kerbWave - .0014 * Abs(lastLong);
-            heaveRate += (targetHeave - heave) * 180 * dt - 18.5 * heaveRate * dt;
+            double targetHeave = (r2 ? .0062 : .0085) * roadWave + (r2 ? .011 : .014) * kerbWave - (r2 ? .0010 : .0014) * Abs(lastLong);
+            heaveRate += (targetHeave - heave) * (r2 ? 220 : 180) * dt - (r2 ? 21.5 : 18.5) * heaveRate * dt;
             heave += heaveRate * dt;
-            rollRate += (-.0076 * ay - roll) * 148 * dt - 15.8 * rollRate * dt;
-            pitchRate += (.0066 * (u < .05 ? 0 : ax) - pitch) * 168 * dt - 17.6 * pitchRate * dt;
+            rollRate += ((r2 ? -.0049 : -.0076) * ay - roll) * (r2 ? 215 : 148) * dt - (r2 ? 21.0 : 15.8) * rollRate * dt;
+            pitchRate += ((r2 ? .0043 : .0066) * (u < .05 ? 0 : ax) - pitch) * (r2 ? 235 : 168) * dt - (r2 ? 22.5 : 17.6) * pitchRate * dt;
             roll += rollRate * dt;
             pitch += pitchRate * dt;
 
@@ -203,9 +263,10 @@ namespace Altitude
 
             // 6-speed close-ratio rally gearbox, RPM & exhaust lift-off/shift backfire pulses.
             double speedNow = Sqrt(u*u + v*v);
+            double[] gearTop = r2 ? CoupeGearTop : GearTop;
             int prevGear = gear;
-            if (gear < 6 && speedNow > GearTop[gear]) gear++;
-            else if (gear > 1 && speedNow < GearTop[gear - 1] * .76) gear--;
+            if (gear < 6 && speedNow > gearTop[gear]) gear++;
+            else if (gear > 1 && speedNow < gearTop[gear - 1] * (r2 ? .81 : .76)) gear--;
             if (gear != prevGear)
             {
                 shiftCut = gear > prevGear ? 1.0 : .65;
@@ -221,13 +282,13 @@ namespace Altitude
                 backfireHold = .34;
             }
             prevGas = gas;
-            shiftCut = Max(0, shiftCut - dt * 9.5);
+            shiftCut = Max(0, shiftCut - dt * (r2 ? 13.5 : 9.5));
             backfire = Max(0, backfire - dt * 8.2);
             backfireHold = Max(0, backfireHold - dt);
-            double gearLo = gear > 1 ? GearTop[gear - 1] * .62 : 0;
-            double gearSpan = Max(4.0, GearTop[gear] - gearLo);
+            double gearLo = gear > 1 ? gearTop[gear - 1] * .62 : 0;
+            double gearSpan = Max(4.0, gearTop[gear] - gearLo);
             double targetRpm = Max(.12, Min(1.0, (speedNow - gearLo) / gearSpan + .08 * gas + .06 * Min(1, absSlip * 3) * gas - .18 * shiftCut));
-            rpm += (targetRpm - rpm) * Min(1, dt * 16);
+            rpm += (targetRpm - rpm) * Min(1, dt * (r2 ? 22 : 16));
 
             hitCooldown = Max(0, hitCooldown-dt);
             Move(dt, k, width, slopeCos, bankCos);

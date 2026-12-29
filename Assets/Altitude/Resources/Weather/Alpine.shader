@@ -208,7 +208,8 @@ Shader "Altitude/Alpine"
                     float beads=smoothstep(.532,.602,noise);
                     float threshold=.46+abs(loc.x)*.19+.036*abs(loc.z)+dirt.r*.31+.07*(noise-.5);
                     float splash=saturate((threshold-loc.y)*6.5+(noise-.5)*6+(.19-dirt.r)*.66);
-                    base=lerp(base,float3(.108,.067,.047)+dirt*.15,splash*.76);
+                    half coupe=1-i.c.a;
+                    base=lerp(base,float3(.108,.067,.047)+dirt*.15,splash*(.76-.43*coupe));
                     float ao=.71+.29*saturate(n.y*.53+.53)+.08*loc.y;
                     c=(base*(.29+light*.84)+reflected*(.095+fres*.51)+horizon*_AirHigh.rgb*.19+sp*.72)*ao;
                     c+=beads*(.04+fres*.1);
@@ -222,12 +223,14 @@ Shader "Altitude/Alpine"
                         float grit=saturate((threshold+.016-loc.y)*4.3+(noise-.514)*7.2);
                         float shade=saturate(.66+.28*loc.y+.135*n.y-.11*abs(loc.x));
                         float3 stain=lerp(float3(.185,.125,.087),float3(.053,.043,.04),dirt.g);
-                        float3 bright=lerp(base,stain,grit*.62)*(.23+light*.85);
+                        float3 bright=lerp(base,stain,grit*(.62-.37*coupe))*(.23+light*.85);
+                        bright+=coupe*base*(.31+.25*saturate(n.y));
                         c=bright*shade+coat*(.185+coatFres*.68)*(.97-grit*.64);
                         c+=_AirHigh.rgb*horizon*.092+sp*.52+beads*.068+paintDrops.z*(float3(.14,.18,.24)+coat*.28)*(1-grit*.7);
-                        float2 lampOffset=abs(abs(loc.xy)-float2(.685,.829));
+                        float2 lampOffset=abs(abs(loc.xy)-lerp(float2(.685,.829),float2(.591,.665),coupe));
                         float lamps=exp(-10.5*length(max(0,lampOffset-float2(.083,.022))*float2(1,1.29)));
-                        c+=float3(.82,.028,.004)*lamps*(1.16+2.6*saturate(_StopAmount*2))*saturate(-loc.z);
+                        float falloff=lerp(1.,.33*smoothstep(1.86,2.07,-loc.z),coupe);
+                        c+=float3(.82,.028,.004)*lamps*(1.16+2.6*saturate(_StopAmount*2))*saturate(-loc.z)*falloff;
                     }
                 }
                 if(_Tuning.w>1.5 && _Tuning.w<2.5){

@@ -1,0 +1,757 @@
+{
+  "asset": "R2",
+  "revision": "05",
+  "blender": "5.3.0",
+  "units": "m",
+  "axes": "X right, Y forward, Z up in Blender",
+  "export": {
+    "axis_forward": "-Z",
+    "axis_up": "Y",
+    "apply_scale_options": "FBX_SCALE_ALL",
+    "bake_space_transform": false
+  },
+  "fbx_version": 7400,
+  "fbx_settings_raw": {
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "CoordAxis": 0,
+    "CoordAxisSign": 1,
+    "OriginalUpAxis": -1,
+    "OriginalUpAxisSign": 1,
+    "UnitScaleFactor": 100.0,
+    "OriginalUnitScaleFactor": 100.0
+  },
+  "fbx_translations_raw": {
+    "WheelFL": [
+      -0.814,
+      0.349,
+      -1.12
+    ],
+    "WheelFR": [
+      0.814,
+      0.349,
+      -1.12
+    ],
+    "WheelRL": [
+      -0.814,
+      0.349,
+      1.45
+    ],
+    "WheelRR": [
+      0.814,
+      0.349,
+      1.45
+    ]
+  },
+  "sha256": {
+    "R2.blend": "6378ee71aaa93d2b469ebf02ecc266be397021f0036d5b0cfd1f802ce360f3dc",
+    "R2.fbx": "1cb195c0c27b58b39f5a2080c8a6e4ab0ea6b3e113581480768f7ac16957c69a"
+  },
+  "blend": {
+    "mesh_count": 5,
+    "non_mesh_objects": [],
+    "objects": {
+      "Shell": {
+        "vertices": 26441,
+        "polygons": 21922,
+        "triangles": 43782,
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            -1.095,
+            -2.10465,
+            0.105
+          ],
+          "max": [
+            1.095,
+            2.095183,
+            1.339868
+          ],
+          "size": [
+            2.19,
+            4.199833,
+            1.234868
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 18548,
+          "Alu": 112,
+          "Brake": 528,
+          "BrakeLens": 200,
+          "Carbon": 1132,
+          "Claret": 556,
+          "Filament": 1120,
+          "Gasket": 5040,
+          "Glass": 1256,
+          "Indicator": 432,
+          "Ivory": 708,
+          "Lens": 464,
+          "Seat": 392,
+          "Shadow": 2304,
+          "Steel": 2272,
+          "Stop": 2176,
+          "Stripe": 336,
+          "Trim": 6094,
+          "Wheel": 112
+        }
+      },
+      "WheelFL": {
+        "vertices": 3180,
+        "polygons": 2164,
+        "triangles": 4596,
+        "origin": [
+          -0.814,
+          1.12,
+          0.349
+        ],
+        "rotation_deg": [
+          0.0,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            -0.942,
+            0.771,
+            0.0
+          ],
+          "max": [
+            -0.685,
+            1.469,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      },
+      "WheelFR": {
+        "vertices": 3180,
+        "polygons": 2164,
+        "triangles": 4596,
+        "origin": [
+          0.814,
+          1.12,
+          0.349
+        ],
+        "rotation_deg": [
+          0.0,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            0.685,
+            0.771,
+            0.0
+          ],
+          "max": [
+            0.942,
+            1.469,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      },
+      "WheelRL": {
+        "vertices": 3180,
+        "polygons": 2164,
+        "triangles": 4596,
+        "origin": [
+          -0.814,
+          -1.45,
+          0.349
+        ],
+        "rotation_deg": [
+          0.0,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            -0.942,
+            -1.799,
+            0.0
+          ],
+          "max": [
+            -0.685,
+            -1.101,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      },
+      "WheelRR": {
+        "vertices": 3180,
+        "polygons": 2164,
+        "triangles": 4596,
+        "origin": [
+          0.814,
+          -1.45,
+          0.349
+        ],
+        "rotation_deg": [
+          0.0,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            0.685,
+            -1.799,
+            0.0
+          ],
+          "max": [
+            0.942,
+            -1.101,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      }
+    },
+    "total_triangles": 62166,
+    "bounds": {
+      "min": [
+        -1.095,
+        -2.10465,
+        0.0
+      ],
+      "max": [
+        1.095,
+        2.095183,
+        1.339868
+      ],
+      "size": [
+        2.19,
+        4.199833,
+        1.339868
+      ]
+    },
+    "invalid_materials": [],
+    "material_names": [
+      "A_126266",
+      "Alu",
+      "Brake",
+      "BrakeLens",
+      "Carbon",
+      "Claret",
+      "Filament",
+      "Gasket",
+      "Glass",
+      "Indicator",
+      "Ivory",
+      "Lens",
+      "Seat",
+      "Shadow",
+      "Steel",
+      "Stop",
+      "Stripe",
+      "Trim",
+      "Tyre",
+      "Wheel"
+    ],
+    "body_width_excluding_mirror_region_m": 1.909994
+  },
+  "fbx_reimport": {
+    "mesh_count": 5,
+    "non_mesh_objects": [],
+    "objects": {
+      "Shell": {
+        "vertices": 26441,
+        "polygons": 43782,
+        "triangles": 43782,
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_deg": [
+          -9e-06,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            -1.095,
+            -2.10465,
+            0.105
+          ],
+          "max": [
+            1.095,
+            2.095183,
+            1.339868
+          ],
+          "size": [
+            2.19,
+            4.199833,
+            1.234868
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 18548,
+          "Alu": 112,
+          "Brake": 528,
+          "BrakeLens": 200,
+          "Carbon": 1132,
+          "Claret": 556,
+          "Filament": 1120,
+          "Gasket": 5040,
+          "Glass": 1256,
+          "Indicator": 432,
+          "Ivory": 708,
+          "Lens": 464,
+          "Seat": 392,
+          "Shadow": 2304,
+          "Steel": 2272,
+          "Stop": 2176,
+          "Stripe": 336,
+          "Trim": 6094,
+          "Wheel": 112
+        }
+      },
+      "WheelFL": {
+        "vertices": 3180,
+        "polygons": 4596,
+        "triangles": 4596,
+        "origin": [
+          -0.814,
+          1.12,
+          0.349
+        ],
+        "rotation_deg": [
+          -9e-06,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            -0.942,
+            0.771,
+            0.0
+          ],
+          "max": [
+            -0.685,
+            1.469,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      },
+      "WheelFR": {
+        "vertices": 3180,
+        "polygons": 4596,
+        "triangles": 4596,
+        "origin": [
+          0.814,
+          1.12,
+          0.349
+        ],
+        "rotation_deg": [
+          -9e-06,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            0.685,
+            0.771,
+            0.0
+          ],
+          "max": [
+            0.942,
+            1.469,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      },
+      "WheelRL": {
+        "vertices": 3180,
+        "polygons": 4596,
+        "triangles": 4596,
+        "origin": [
+          -0.814,
+          -1.45,
+          0.349
+        ],
+        "rotation_deg": [
+          -9e-06,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            -0.942,
+            -1.799,
+            0.0
+          ],
+          "max": [
+            -0.685,
+            -1.101,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      },
+      "WheelRR": {
+        "vertices": 3180,
+        "polygons": 4596,
+        "triangles": 4596,
+        "origin": [
+          0.814,
+          -1.45,
+          0.349
+        ],
+        "rotation_deg": [
+          -9e-06,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "bounds": {
+          "min": [
+            0.685,
+            -1.799,
+            0.0
+          ],
+          "max": [
+            0.942,
+            -1.101,
+            0.698
+          ],
+          "size": [
+            0.257,
+            0.698,
+            0.698
+          ]
+        },
+        "vertices_shared_between_materials": 0,
+        "loose_vertices": 0,
+        "degenerate_triangles": 0,
+        "triangles_by_material": {
+          "A_126266": 68,
+          "Alu": 556,
+          "Ivory": 16,
+          "Shadow": 132,
+          "Steel": 480,
+          "Trim": 172,
+          "Tyre": 2480,
+          "Wheel": 692
+        },
+        "local_axis": "X",
+        "radius_range_m": [
+          0.014413,
+          0.349
+        ],
+        "pivot_drift_m": 0.0,
+        "max_vertex_displacement_m": 0.405331
+      }
+    },
+    "total_triangles": 62166,
+    "bounds": {
+      "min": [
+        -1.095,
+        -2.10465,
+        0.0
+      ],
+      "max": [
+        1.095,
+        2.095183,
+        1.339868
+      ],
+      "size": [
+        2.19,
+        4.199833,
+        1.339868
+      ]
+    },
+    "invalid_materials": [],
+    "material_names": [
+      "A_126266",
+      "Alu",
+      "Brake",
+      "BrakeLens",
+      "Carbon",
+      "Claret",
+      "Filament",
+      "Gasket",
+      "Glass",
+      "Indicator",
+      "Ivory",
+      "Lens",
+      "Seat",
+      "Shadow",
+      "Steel",
+      "Stop",
+      "Stripe",
+      "Trim",
+      "Tyre",
+      "Wheel"
+    ],
+    "body_width_excluding_mirror_region_m": 1.909994
+  },
+  "checks": {
+    "fbx_axes_and_units": true,
+    "triangle_counts_match": true,
+    "triangulated_fbx": true,
+    "materials_match": true,
+    "blend_object_set": true,
+    "blend_pivots": true,
+    "blend_spin_test": true,
+    "blend_local_frames": true,
+    "blend_material_names": true,
+    "blend_material_vertex_isolation": true,
+    "blend_no_degenerate_triangles": true,
+    "blend_no_loose_vertices": true,
+    "blend_main_paint": true,
+    "blend_car_envelope": true,
+    "blend_tyres": true,
+    "blend_tri_limit": true,
+    "fbx_object_set": true,
+    "fbx_pivots": true,
+    "fbx_spin_test": true,
+    "fbx_local_frames": true,
+    "fbx_material_names": true,
+    "fbx_material_vertex_isolation": true,
+    "fbx_no_degenerate_triangles": true,
+    "fbx_no_loose_vertices": true,
+    "fbx_main_paint": true,
+    "fbx_car_envelope": true,
+    "fbx_tyres": true,
+    "fbx_tri_limit": true
+  },
+  "passed": true
+}
